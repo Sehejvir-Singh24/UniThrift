@@ -7,8 +7,11 @@ require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const JWT_SECRET = process.env.JWT_SECRET || 'unithrift_super_secret_jwt_key_2026_campus_auth';
 const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER) || Boolean(process.env.RENDER_EXTERNAL_URL);
+const JWT_SECRET = process.env.JWT_SECRET || (!isProduction ? 'local_dev_only_jwt_secret' : '');
+if (isProduction && !JWT_SECRET) {
+  throw new Error('JWT_SECRET environment variable must be set in production.');
+}
 const launchGateEnabled = isProduction && process.env.UNITHRIFT_LAUNCH_GATE === 'true';
 
 // Middleware
@@ -213,17 +216,28 @@ app.post('/api/auth/send-otp', async (req, res) => {
         });
       } catch (smtpErr) {
         console.error(`[SMTP ERROR] Failed to send email to ${cleanEmail}:`, smtpErr);
-        // Fallback: If cloud host blocks SMTP socket, return devOtp so user is NEVER stuck
+        // Never leak OTP codes in HTTP responses in production
+        if (isProduction) {
+          return res.status(503).json({
+            success: false,
+            error: 'Email delivery is temporarily unavailable. Please sign in with Google or try again.'
+          });
+        }
         return res.json({
           success: true,
-          message: `Verification code generated for ${cleanEmail} (SMTP Timeout Fallback)`,
+          message: `Verification code generated for ${cleanEmail} (local dev fallback)`,
           isDevMode: true,
-          devOtp: otpCode,
-          smtpError: smtpErr.message
+          devOtp: otpCode
         });
       }
     } else {
-      // Dev Mode: SMTP not configured yet
+      if (isProduction) {
+        return res.status(503).json({
+          success: false,
+          error: 'Email service not configured.'
+        });
+      }
+      // Dev Mode: SMTP not configured yet (local development only)
       console.log(`\n==============================================`);
       console.log(`[DEV MODE OTP GENERATED]`);
       console.log(`Email: ${cleanEmail}`);
@@ -233,7 +247,7 @@ app.post('/api/auth/send-otp', async (req, res) => {
 
       return res.json({
         success: true,
-        message: `[Dev Mode] OTP code generated: ${otpCode} (Logged to terminal)`,
+        message: `[Dev Mode] OTP code generated (logged to terminal)`,
         devOtp: otpCode,
         isDevMode: true
       });
@@ -439,8 +453,17 @@ function generateNotificationEmailHtml(platform, title, message, actionUrl, acti
   `;
 }
 
-// Route: Send Notification Email
+// Route: Send Notification Email (Disabled publicly to prevent open email relay abuse)
 app.post('/api/notify/send-email', async (req, res) => {
+  const internalKey = process.env.INTERNAL_NOTIFY_SECRET;
+  const providedKey = req.headers['x-internal-notify-key'];
+  if (!internalKey || providedKey !== internalKey) {
+    return res.status(403).json({
+      success: false,
+      error: 'Forbidden: internal notification key required.'
+    });
+  }
+
   try {
     const { to, title, message, platform, actionUrl, actionText } = req.body;
 

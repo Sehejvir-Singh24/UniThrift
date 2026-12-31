@@ -48,7 +48,8 @@ export async function finalizeFamPayment(admin: any, payment: any, gatewayPaymen
     if (claimed.purpose === 'reservation') {
       const { data: product, error: productError } = await admin.from('products').select('id,price,status').eq('id', metadata.product_id).eq('seller_id', metadata.seller_id).single();
       if (productError || !product || product.status !== 'Available') throw new Error('Payment received, but this item is no longer available. Manual review is required.');
-      const { data: reservation, error } = await admin.from('reservations').insert({ product_id: product.id, buyer_id: claimed.user_id, seller_id: metadata.seller_id, deposit_amount: claimed.amount, remaining_amount: Number(product.price) - Number(claimed.amount), payment_id: gatewayPayment.utr || gatewayPayment.transaction_id || metadata.fam_order_id, status: 'Reserved' }).select().single();
+      const finalPrice = Number(metadata.effective_price || product.price);
+      const { data: reservation, error } = await admin.from('reservations').insert({ product_id: product.id, buyer_id: claimed.user_id, seller_id: metadata.seller_id, deposit_amount: claimed.amount, remaining_amount: Number((finalPrice - Number(claimed.amount)).toFixed(2)), payment_id: gatewayPayment.utr || gatewayPayment.transaction_id || metadata.fam_order_id, status: 'Reserved' }).select().single();
       if (error) throw error;
       await admin.from('products').update({ status: 'Reserved', buyer_id: claimed.user_id }).eq('id', product.id);
       if (metadata.location && metadata.meet_time) await admin.from('meetups').insert({ reservation_id: reservation.id, location: metadata.location, meet_time: metadata.meet_time, status: 'Proposed', proposed_by: claimed.user_id });
@@ -56,6 +57,10 @@ export async function finalizeFamPayment(admin: any, payment: any, gatewayPaymen
     } else if (claimed.purpose === 'boost') {
       const until = new Date(Date.now() + Number(metadata.days) * 86400000).toISOString();
       const { error } = await admin.from('products').update({ is_boosted: true, boosted_at: new Date().toISOString(), boosted_until: until }).eq('id', metadata.product_id).eq('seller_id', claimed.user_id);
+      if (error) throw error;
+    } else if (claimed.purpose === 'squad_feature') {
+      const until = new Date(Date.now() + Number(metadata.days || 7) * 86400000).toISOString();
+      const { error } = await admin.from('squads').update({ is_featured: true, featured_until: until }).eq('id', metadata.squad_id).eq('creator_id', claimed.user_id);
       if (error) throw error;
     }
 

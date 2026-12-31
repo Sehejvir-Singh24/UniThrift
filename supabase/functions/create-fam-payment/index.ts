@@ -25,9 +25,27 @@ serve(async (req) => {
       const { data: product } = await client.from('products').select('id,title,price,seller_id,status').eq('id', body.product_id).single();
       if (!product || product.status !== 'Available') throw new Error('This item is no longer available.');
       if (product.seller_id === user.id) throw new Error('You cannot reserve your own item.');
-      amount = Number((Number(product.price) * .25).toFixed(2));
-      metadata = { product_id: product.id, seller_id: product.seller_id, location: body.location || '', meet_time: body.meet_time || '' };
-      returnPath = '/core/chat.html';
+      const { data: acceptedOffer } = await client
+        .from('offers')
+        .select('offer_amount')
+        .eq('product_id', product.id)
+        .eq('buyer_id', user.id)
+        .eq('status', 'Accepted')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const effectivePrice = acceptedOffer ? Number(acceptedOffer.offer_amount) : Number(product.price);
+      amount = Number((effectivePrice * 0.25).toFixed(2));
+      metadata = { product_id: product.id, seller_id: product.seller_id, effective_price: effectivePrice, location: body.location || '', meet_time: body.meet_time || '' };
+      returnPath = '/marketplace';
+    } else if (purpose === 'squad_feature') {
+      const days = Number(body.days || 7);
+      if (!Number.isInteger(days) || ![3, 7, 14].includes(days)) throw new Error('Invalid featured duration.');
+      const { data: squad } = await client.from('squads').select('id,title,creator_id').eq('id', body.squad_id).single();
+      if (!squad || squad.creator_id !== user.id) throw new Error('Only the squad creator can feature this squad.');
+      amount = days === 3 ? 29 : days === 7 ? 49 : 89;
+      metadata = { squad_id: squad.id, days, return_path: body.return_path || '/unimatch' };
+      returnPath = String(metadata.return_path);
     } else if (purpose === 'flatmate_unlock') {
       const { data: listing } = await client.from('roommate_listings').select('id,user_id').eq('id', body.listing_id).single();
       if (!listing || listing.user_id === user.id) throw new Error('This listing cannot be unlocked.');
@@ -40,7 +58,7 @@ serve(async (req) => {
       const { data: product } = await client.from('products').select('id,title,seller_id').eq('id', body.product_id).single();
       if (!product || product.seller_id !== user.id) throw new Error('Only the seller can boost this listing.');
       amount = days * 19;
-      metadata = { product_id: product.id, days, return_path: body.return_path || '/core/profile.html' };
+      metadata = { product_id: product.id, days, return_path: body.return_path || '/profile' };
       returnPath = String(metadata.return_path);
     } else throw new Error('Unsupported payment purpose.');
 
