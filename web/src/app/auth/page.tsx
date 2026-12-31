@@ -65,7 +65,7 @@ function AuthForm() {
           email: cleanEmail,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/onboarding`,
+            emailRedirectTo: `${window.location.origin}/auth/profile_setup.html`,
             data: {
               full_name: fullName.trim() || cleanEmail.split("@")[0],
               role: "customer",
@@ -93,7 +93,7 @@ function AuthForm() {
     setError(null);
     setLoading(true);
     try {
-      const redirectTo = `${window.location.origin}/onboarding`;
+      const redirectTo = `${window.location.origin}/auth/profile_setup.html`;
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo },
