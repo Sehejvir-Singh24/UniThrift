@@ -187,11 +187,18 @@ export async function subscribeToWebPush(
 
     return { ok: true };
   } catch (err) {
-    const message =
+    const raw =
       err instanceof Error
         ? err.message
         : "Failed to subscribe to push notifications.";
-    return { ok: false, error: message };
+    if (raw.toLowerCase().includes("push service error")) {
+      return {
+        ok: false,
+        error:
+          "Your browser blocked the push service. In Brave, turn ON 'Use Google services for push messaging' at brave://settings/privacy (then relaunch), or use Chrome/Edge.",
+      };
+    }
+    return { ok: false, error: raw };
   }
 }
 
