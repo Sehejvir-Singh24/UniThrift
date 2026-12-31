@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
+import { PushOptInBanner } from "@/components/PushOptInBanner";
 import { VerificationGuard } from "@/components/VerificationGuard";
 
 const geistSans = Geist({
@@ -19,6 +20,7 @@ export const metadata: Metadata = {
   title: "UniThrift & UniMatch — Campus Builders, Hackathons & Marketplace",
   description:
     "Find hackathon teammates, startup co-founders, and project collaborators across Delhi colleges, plus buy and sell campus gear with verified students.",
+  manifest: "/manifest.webmanifest",
 };
 
 export default function RootLayout({
@@ -31,6 +33,7 @@ export default function RootLayout({
       <body className="min-h-screen bg-slate-50 text-slate-900 pb-20 md:pb-10">
         <AuthProvider>
           <Navbar />
+          <PushOptInBanner />
           <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
             <VerificationGuard>{children}</VerificationGuard>
           </main>

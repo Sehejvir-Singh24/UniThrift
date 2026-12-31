@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  Bell,
+  BellOff,
+  BellRing,
   Bookmark,
   Camera,
   CheckCircle2,
@@ -13,11 +16,20 @@ import {
   Mail,
   Rocket,
   Save,
+  Send,
   ShieldCheck,
   ShoppingBag,
   X,
 } from "lucide-react";
 import { supabase, uploadStorageFile, getInitials } from "@/lib/supabase";
+import {
+  getExistingPushSubscription,
+  getPushPermission,
+  isPushSupported,
+  subscribeToWebPush,
+  triggerTestNotification,
+  unsubscribeFromWebPush,
+} from "@/lib/notifications";
 import { useAuth } from "@/components/AuthProvider";
 import {
   ACADEMIC_STREAMS,
@@ -31,6 +43,20 @@ import {
   parseStringArray,
 } from "@/lib/constants";
 import type { Product, Squad } from "@/lib/types";
+
+type PushStatus = "loading" | "enabled" | "not_enabled" | "blocked" | "unsupported";
+
+interface NotificationPrefs {
+  email_enabled: boolean;
+  chat_push_enabled: boolean;
+  new_postings_enabled: boolean;
+}
+
+const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  email_enabled: true,
+  chat_push_enabled: true,
+  new_postings_enabled: true,
+};
 
 export default function ProfilePage() {
   const { user, profile, loading: authLoading, refreshProfile } = useAuth();
@@ -61,6 +87,30 @@ export default function ProfilePage() {
   const [myProducts, setMyProducts] = useState<Product[]>([]);
   const [mySquads, setMySquads] = useState<Squad[]>([]);
   const [savedItems, setSavedItems] = useState<Product[]>([]);
+
+  const [pushStatus, setPushStatus] = useState<PushStatus>("loading");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(
+    DEFAULT_NOTIFICATION_PREFS
+  );
+  const [prefsLoading, setPrefsLoading] = useState(true);
+  const [savingPrefKey, setSavingPrefKey] = useState<keyof NotificationPrefs | null>(null);
+  const [prefsFeedback, setPrefsFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const [testingNotif, setTestingNotif] = useState(false);
+  const [testFeedback, setTestFeedback] = useState<{
+    ok: boolean;
+    summary: string;
+    note?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!profile) return;
@@ -120,6 +170,195 @@ export default function ProfilePage() {
       active = false;
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+
+    async function loadNotificationSettings() {
+      setPrefsLoading(true);
+
+      // 1. Check Chrome / Browser Push support & subscription
+      if (!isPushSupported()) {
+        if (active) setPushStatus("unsupported");
+      } else {
+        const perm = getPushPermission();
+        if (perm === "unsupported") {
+          if (active) setPushStatus("unsupported");
+        } else if (perm === "denied") {
+          if (active) setPushStatus("blocked");
+        } else {
+          try {
+            const sub = await getExistingPushSubscription();
+            if (active) {
+              setPushStatus(perm === "granted" && sub ? "enabled" : "not_enabled");
+            }
+          } catch {
+            if (active) setPushStatus("not_enabled");
+          }
+        }
+      }
+
+      // 2. Load saved notification preferences
+      const { data: prefRow } = await supabase
+        .from("notification_preferences")
+        .select("email_enabled, chat_push_enabled, new_postings_enabled")
+        .eq("user_id", user!.id)
+        .maybeSingle();
+
+      if (!active) return;
+      if (prefRow) {
+        setNotifPrefs({
+          email_enabled: prefRow.email_enabled ?? true,
+          chat_push_enabled: prefRow.chat_push_enabled ?? true,
+          new_postings_enabled: prefRow.new_postings_enabled ?? true,
+        });
+      } else {
+        setNotifPrefs(DEFAULT_NOTIFICATION_PREFS);
+      }
+      setPrefsLoading(false);
+    }
+
+    loadNotificationSettings();
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  async function handleTogglePush() {
+    if (!user || pushBusy || pushStatus === "unsupported" || pushStatus === "blocked") {
+      return;
+    }
+    setPushBusy(true);
+    setPushFeedback(null);
+    try {
+      if (pushStatus === "enabled") {
+        await unsubscribeFromWebPush(user.id);
+        const perm = getPushPermission();
+        setPushStatus(perm === "denied" ? "blocked" : "not_enabled");
+        setPushFeedback({
+          type: "success",
+          text: "Chrome Push disabled for this browser.",
+        });
+      } else {
+        const res = await subscribeToWebPush(user.id);
+        if (res.ok) {
+          setPushStatus("enabled");
+          setPushFeedback({
+            type: "success",
+            text: "Chrome Push enabled! Instant campus alerts are live.",
+          });
+        } else {
+          const perm = getPushPermission();
+          if (perm === "denied") {
+            setPushStatus("blocked");
+          }
+          setPushFeedback({
+            type: "error",
+            text:
+              res.error ||
+              "Unable to enable Chrome Push. Check browser notification permission or VAPID config.",
+          });
+        }
+      }
+    } catch (err) {
+      setPushFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to update push setting.",
+      });
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function handleTogglePref(key: keyof NotificationPrefs) {
+    if (!user || savingPrefKey) return;
+    const prev = notifPrefs;
+    const next: NotificationPrefs = { ...prev, [key]: !prev[key] };
+
+    setNotifPrefs(next);
+    setSavingPrefKey(key);
+    setPrefsFeedback(null);
+
+    const { error } = await supabase.from("notification_preferences").upsert(
+      {
+        user_id: user.id,
+        email_enabled: next.email_enabled,
+        chat_push_enabled: next.chat_push_enabled,
+        new_postings_enabled: next.new_postings_enabled,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
+
+    setSavingPrefKey(null);
+    if (error) {
+      setNotifPrefs(prev);
+      setPrefsFeedback({
+        type: "error",
+        text: error.message || "Could not save notification preference.",
+      });
+      return;
+    }
+
+    setPrefsFeedback({
+      type: "success",
+      text: "Notification preferences saved.",
+    });
+    setTimeout(() => {
+      setPrefsFeedback((curr) =>
+        curr?.type === "success" ? null : curr
+      );
+    }, 2500);
+  }
+
+  async function handleSendTestNotification() {
+    if (!user || testingNotif) return;
+    setTestingNotif(true);
+    setTestFeedback(null);
+    try {
+      const res = await triggerTestNotification();
+      if (res.ok) {
+        const pushMark = res.pushSent ? "✓" : "○";
+        const emailMark = res.emailSent ? "✓" : "○";
+        const summary = `Test sent! In-App Bell ✓ · Chrome Push ${pushMark} · Email ${emailMark}`;
+
+        let note: string | undefined;
+        if (!res.pushSent && !res.emailSent) {
+          note =
+            pushStatus === "enabled"
+              ? "In-App Bell delivered. VAPID or Resend secrets may still be pending on Supabase."
+              : "In-App Bell delivered. Enable Chrome Push above (and ensure VAPID/Resend secrets are set) for Push & Email.";
+        } else if (!res.pushSent) {
+          note =
+            pushStatus === "enabled"
+              ? "Chrome Push was skipped — VAPID keys may still be pending on the server."
+              : "Enable Chrome Push above to receive browser push notifications too.";
+        } else if (!res.emailSent) {
+          note = notifPrefs.email_enabled
+            ? "Email was skipped — Resend API key may still be pending on Supabase."
+            : "Email Alerts toggle is currently off.";
+        }
+
+        setTestFeedback({ ok: true, summary, note });
+      } else {
+        setTestFeedback({
+          ok: false,
+          summary: res.error || "Could not send test notification.",
+          note: "Check that the notification Edge Function and VAPID/Resend secrets are configured.",
+        });
+      }
+    } catch (err) {
+      setTestFeedback({
+        ok: false,
+        summary:
+          err instanceof Error ? err.message : "Failed to trigger test notification.",
+        note: "Notification delivery service or VAPID/Resend secrets may still be pending.",
+      });
+    } finally {
+      setTestingNotif(false);
+    }
+  }
 
   const isAtSkillLimit = skills.length >= MAX_SKILLS;
   const customSelectedSkills = skills.filter(
@@ -717,6 +956,198 @@ export default function ProfilePage() {
           >
             Go to Verification Page (ID Card / College Email OTP) →
           </Link>
+        </div>
+
+        {/* Notification & Chrome Push Settings */}
+        <div
+          id="notifications"
+          className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-bold text-slate-900">
+              <BellRing className="h-5 w-5 text-indigo-600" />
+              Notification &amp; Chrome Push Settings
+            </h2>
+          </div>
+
+          {/* Chrome / Browser Push Status + Toggle */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800">
+                Chrome / Browser Push
+              </span>
+              {pushStatus === "loading" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Checking
+                </span>
+              ) : pushStatus === "enabled" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Enabled
+                </span>
+              ) : pushStatus === "blocked" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-700">
+                  <BellOff className="h-3 w-3" />
+                  Blocked in browser
+                </span>
+              ) : pushStatus === "unsupported" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  Unsupported
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                  Not enabled
+                </span>
+              )}
+            </div>
+
+            {pushStatus === "blocked" ? (
+              <p className="text-[11px] leading-relaxed text-red-700">
+                Notifications are blocked for this site in your browser settings. Click the lock icon in Chrome&apos;s address bar to allow notifications, then reload.
+              </p>
+            ) : pushStatus === "unsupported" ? (
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                Web Push isn&apos;t supported in this browser. Use Chrome, Edge, or install the PWA to get push alerts.
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={handleTogglePush}
+                disabled={pushBusy || pushStatus === "loading"}
+                className={`flex w-full items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors disabled:opacity-60 ${
+                  pushStatus === "enabled"
+                    ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    : "bg-indigo-600 text-white hover:bg-indigo-700"
+                }`}
+              >
+                {pushBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : pushStatus === "enabled" ? (
+                  <BellOff className="h-3.5 w-3.5" />
+                ) : (
+                  <Bell className="h-3.5 w-3.5" />
+                )}
+                {pushStatus === "enabled" ? "Disable Push" : "Enable Chrome Push"}
+              </button>
+            )}
+
+            {pushFeedback && (
+              <p
+                className={`text-[11px] font-medium ${
+                  pushFeedback.type === "success"
+                    ? "text-emerald-700"
+                    : "text-red-600"
+                }`}
+              >
+                {pushFeedback.text}
+              </p>
+            )}
+          </div>
+
+          {/* Preference Toggles */}
+          <div className="space-y-2.5">
+            {(
+              [
+                {
+                  key: "email_enabled" as const,
+                  title: "Email Alerts",
+                  description:
+                    "Connects, Squad Applications, Offers, ID Verification",
+                },
+                {
+                  key: "chat_push_enabled" as const,
+                  title: "Chat Push Alerts",
+                  description: "Direct & Squad messages",
+                },
+                {
+                  key: "new_postings_enabled" as const,
+                  title: "New Campus Postings",
+                  description:
+                    "Same-college/stream new squads & items, max 2/day",
+                },
+              ] as const
+            ).map((item) => {
+              const checked = notifPrefs[item.key];
+              const isBusy = savingPrefKey === item.key || prefsLoading;
+              return (
+                <div
+                  key={item.key}
+                  className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                      {item.description}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={checked}
+                    aria-label={item.title}
+                    disabled={isBusy}
+                    onClick={() => handleTogglePref(item.key)}
+                    className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 disabled:opacity-50 ${
+                      checked ? "bg-indigo-600" : "bg-slate-300"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        checked ? "translate-x-4.5" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+              );
+            })}
+
+            {prefsFeedback && (
+              <p
+                className={`text-[11px] font-medium ${
+                  prefsFeedback.type === "success"
+                    ? "text-emerald-700"
+                    : "text-red-600"
+                }`}
+              >
+                {prefsFeedback.text}
+              </p>
+            )}
+          </div>
+
+          {/* Send Test Notification */}
+          <div className="border-t border-slate-100 pt-3 space-y-2">
+            <button
+              type="button"
+              onClick={handleSendTestNotification}
+              disabled={testingNotif}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 disabled:opacity-60"
+            >
+              {testingNotif ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Send className="h-3.5 w-3.5" />
+              )}
+              {testingNotif ? "Sending test..." : "Send Test Notification"}
+            </button>
+
+            {testFeedback && (
+              <div
+                className={`rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+                  testFeedback.ok
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                    : "border-amber-200 bg-amber-50 text-amber-900"
+                }`}
+              >
+                <p className="font-bold">{testFeedback.summary}</p>
+                {testFeedback.note && (
+                  <p className="mt-0.5 opacity-90">{testFeedback.note}</p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">

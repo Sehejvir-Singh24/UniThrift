@@ -15,6 +15,7 @@ import {
   Compass,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
+import { NotificationBell } from "./NotificationBell";
 import { getInitials } from "@/lib/supabase";
 
 export function Navbar() {
@@ -61,6 +62,7 @@ export function Navbar() {
                     Admin
                   </Link>
                 )}
+                <NotificationBell tone="slate" />
                 <Link
                   href="/profile"
                   className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 pl-1 pr-3 py-1 hover:border-slate-300"
@@ -166,6 +168,7 @@ export function Navbar() {
             <div className="flex items-center gap-2">
               {user ? (
                 <>
+                  <NotificationBell tone="indigo" />
                   <Link
                     href="/profile"
                     className="flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/70 pl-1 pr-3 py-1 hover:border-indigo-300"
@@ -307,6 +310,7 @@ export function Navbar() {
           <div className="flex items-center gap-2">
             {user ? (
               <>
+                <NotificationBell tone="emerald" />
                 <Link
                   href="/profile"
                   className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/70 pl-1 pr-3 py-1 hover:border-emerald-300"
