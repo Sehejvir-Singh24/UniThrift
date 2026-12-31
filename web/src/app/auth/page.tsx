@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { isProfileComplete } from "@/lib/constants";
 import { Mail, Lock, ArrowRight, Loader2, CheckCircle2, Sparkles } from "lucide-react";
 
 function AuthForm() {
@@ -27,12 +28,35 @@ function AuthForm() {
     try {
       const cleanEmail = email.trim().toLowerCase();
       if (mode === "signin") {
-        const { error: signInErr } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password,
-        });
+        const { data: signInData, error: signInErr } =
+          await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
         if (signInErr) throw signInErr;
-        router.replace(nextPath.startsWith("/") ? nextPath : "/");
+
+        const safeNext = nextPath.startsWith("/") ? nextPath : "/";
+        const signedInUserId = signInData.user?.id;
+
+        if (signedInUserId) {
+          const { data: row } = await supabase
+            .from("profiles")
+            .select("role, college, linkedin_url, skills, is_verified")
+            .eq("id", signedInUserId)
+            .maybeSingle();
+
+          if (row?.role === "admin") {
+            router.replace(safeNext);
+          } else if (!isProfileComplete(row)) {
+            router.replace("/onboarding");
+          } else if (!row?.is_verified) {
+            router.replace("/verify");
+          } else {
+            router.replace(safeNext);
+          }
+        } else {
+          router.replace(safeNext);
+        }
       } else {
         if (password.length < 6) {
           throw new Error("Password must be at least 6 characters.");
@@ -41,6 +65,7 @@ function AuthForm() {
           email: cleanEmail,
           password,
           options: {
+            emailRedirectTo: `${window.location.origin}/onboarding`,
             data: {
               full_name: fullName.trim() || cleanEmail.split("@")[0],
               role: "customer",
@@ -49,7 +74,7 @@ function AuthForm() {
         });
         if (signUpErr) throw signUpErr;
         if (data.session) {
-          router.replace("/profile?onboarding=1");
+          router.replace("/onboarding");
         } else {
           setInfo(
             "Check your email inbox to confirm your account, then sign in."
@@ -68,7 +93,7 @@ function AuthForm() {
     setError(null);
     setLoading(true);
     try {
-      const redirectTo = `${window.location.origin}/profile`;
+      const redirectTo = `${window.location.origin}/onboarding`;
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo },

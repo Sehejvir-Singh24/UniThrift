@@ -70,6 +70,7 @@ export interface PublicProfile {
 
 export interface PrivateProfile extends PublicProfile {
   email: string | null;
+  college_email?: string | null;
   phone_number: string | null;
   role: string;
   enrollment_number: string | null;

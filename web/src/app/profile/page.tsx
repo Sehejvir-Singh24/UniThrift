@@ -3,15 +3,19 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  CheckCircle2,
-  Loader2,
-  Save,
-  ShieldCheck,
-  Upload,
-  Rocket,
-  ShoppingBag,
+  AlertCircle,
   Bookmark,
   Camera,
+  CheckCircle2,
+  Clock,
+  Linkedin,
+  Loader2,
+  Mail,
+  Rocket,
+  Save,
+  ShieldCheck,
+  ShoppingBag,
+  X,
 } from "lucide-react";
 import { supabase, uploadStorageFile, getInitials } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
@@ -19,9 +23,11 @@ import {
   ACADEMIC_STREAMS,
   BUILDER_ROLES,
   CAMPUS_INTERESTS,
-  DELHI_COLLEGES,
+  COLLEGE_GROUPS,
+  MAX_SKILLS,
   OPEN_TO_OPTIONS,
   POPULAR_SKILLS,
+  isValidLinkedInUrl,
   parseStringArray,
 } from "@/lib/constants";
 import type { Product, Squad } from "@/lib/types";
@@ -39,6 +45,8 @@ export default function ProfilePage() {
   const [skills, setSkills] = useState<string[]>([]);
   const [interests, setInterests] = useState<string[]>([]);
   const [customSkill, setCustomSkill] = useState("");
+  const [skillError, setSkillError] = useState<string | null>(null);
+  const [linkedinError, setLinkedinError] = useState<string | null>(null);
   const [openTo, setOpenTo] = useState<string[]>([]);
   const [bio, setBio] = useState("");
   const [githubUrl, setGithubUrl] = useState("");
@@ -49,7 +57,6 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
-  const [uploadingId, setUploadingId] = useState(false);
 
   const [myProducts, setMyProducts] = useState<Product[]>([]);
   const [mySquads, setMySquads] = useState<Squad[]>([]);
@@ -64,7 +71,7 @@ export default function ProfilePage() {
     setYearOfStudy(profile.year_of_study || "");
     setHeadline(profile.headline || "");
     setBuilderRole(profile.builder_role || "");
-    setSkills(profile.skills || []);
+    setSkills((profile.skills || []).slice(0, MAX_SKILLS));
     setInterests(parseStringArray(profile.interests));
     setOpenTo(profile.open_to || []);
     setBio(profile.bio || "");
@@ -72,6 +79,8 @@ export default function ProfilePage() {
     setLinkedinUrl(profile.linkedin_url || "");
     setPortfolioUrl(profile.portfolio_url || "");
     setAvatarUrl(profile.avatar_url || null);
+    setSkillError(null);
+    setLinkedinError(null);
   }, [profile]);
 
   useEffect(() => {
@@ -112,15 +121,58 @@ export default function ProfilePage() {
     };
   }, [user]);
 
+  const isAtSkillLimit = skills.length >= MAX_SKILLS;
+  const customSelectedSkills = skills.filter(
+    (sk) => !(POPULAR_SKILLS as readonly string[]).includes(sk)
+  );
+  const collegeInGroups =
+    !college || COLLEGE_GROUPS.some((group) => group.colleges.includes(college));
+
   function toggleTag(list: string[], setList: (v: string[]) => void, item: string) {
     setList(list.includes(item) ? list.filter((i) => i !== item) : [...list, item]);
+  }
+
+  function toggleSkill(item: string) {
+    if (skills.includes(item)) {
+      setSkills(skills.filter((s) => s !== item));
+      setSkillError(null);
+      return;
+    }
+    if (skills.length >= MAX_SKILLS) {
+      setSkillError(`You can select up to ${MAX_SKILLS} skills max. Remove one to add another.`);
+      return;
+    }
+    setSkills([...skills, item]);
+    setSkillError(null);
   }
 
   function addCustomSkill() {
     const clean = customSkill.trim();
     if (!clean) return;
-    if (!skills.includes(clean)) setSkills([...skills, clean]);
+    if (skills.includes(clean)) {
+      setCustomSkill("");
+      setSkillError(null);
+      return;
+    }
+    if (skills.length >= MAX_SKILLS) {
+      setSkillError(`Maximum ${MAX_SKILLS} skills allowed. Remove a skill before adding "${clean}".`);
+      return;
+    }
+    setSkills([...skills, clean].slice(0, MAX_SKILLS));
     setCustomSkill("");
+    setSkillError(null);
+  }
+
+  function handleLinkedinChange(value: string) {
+    setLinkedinUrl(value);
+    const trimmed = value.trim();
+    if (!trimmed) {
+      setLinkedinError(null);
+    } else if (!isValidLinkedInUrl(trimmed)) {
+      setLinkedinError("Enter a valid LinkedIn profile URL (e.g. https://linkedin.com/in/your-handle).");
+    } else {
+      setLinkedinError(null);
+    }
   }
 
   async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -148,6 +200,14 @@ export default function ProfilePage() {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!user) return;
+
+    const trimmedLinkedin = linkedinUrl.trim();
+    if (trimmedLinkedin && !isValidLinkedInUrl(trimmedLinkedin)) {
+      setLinkedinError("Enter a valid LinkedIn profile URL (e.g. https://linkedin.com/in/your-handle).");
+      return;
+    }
+
+    const cappedSkills = skills.slice(0, MAX_SKILLS);
     setSaving(true);
     setSavedToast(null);
     try {
@@ -161,17 +221,18 @@ export default function ProfilePage() {
           year_of_study: yearOfStudy || null,
           headline: headline.trim() || null,
           builder_role: builderRole || null,
-          skills,
+          skills: cappedSkills,
           interests: JSON.stringify(interests),
           open_to: openTo,
           bio: bio.trim() || null,
           github_url: githubUrl.trim() || null,
-          linkedin_url: linkedinUrl.trim() || null,
+          linkedin_url: trimmedLinkedin || null,
           portfolio_url: portfolioUrl.trim() || null,
         })
         .eq("id", user.id);
 
       if (error) throw error;
+      setSkills(cappedSkills);
       await refreshProfile();
       setSavedToast("Campus profile saved! You're now discoverable on UniMatch.");
       setTimeout(() => setSavedToast(null), 3500);
@@ -179,29 +240,6 @@ export default function ProfilePage() {
       alert(err instanceof Error ? err.message : "Failed to save profile.");
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleIdUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
-    setUploadingId(true);
-    try {
-      const { path } = await uploadStorageFile("id_cards", user.id, file);
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          id_url: path,
-          verification_status: "pending",
-        })
-        .eq("id", user.id);
-      if (error) throw error;
-      await refreshProfile();
-      setSavedToast("College ID uploaded privately for admin verification!");
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setUploadingId(false);
     }
   }
 
@@ -258,7 +296,7 @@ export default function ProfilePage() {
               <div>
                 <h1 className="text-2xl font-bold text-slate-900">Your Campus Profile Card</h1>
                 <p className="text-sm text-slate-500">
-                  Used on UniMatch swipe cards across DU Commerce, Arts &amp; Tech campuses.
+                  Used on UniMatch swipe cards across GGSIPU, DU &amp; Delhi-NCR campuses.
                 </p>
               </div>
             </div>
@@ -291,7 +329,7 @@ export default function ProfilePage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
-                  College (DU / Delhi-NCR)
+                  College (GGSIPU, DU &amp; Delhi-NCR)
                 </label>
                 <select
                   value={college}
@@ -299,10 +337,17 @@ export default function ProfilePage() {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
                 >
                   <option value="">Select College</option>
-                  {DELHI_COLLEGES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
+                  {!collegeInGroups && (
+                    <option value={college}>{college}</option>
+                  )}
+                  {COLLEGE_GROUPS.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.colleges.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </div>
@@ -354,7 +399,7 @@ export default function ProfilePage() {
                   type="text"
                   value={major}
                   onChange={(e) => setMajor(e.target.value)}
-                  placeholder="e.g. B.Com (Hons), BA Economics, B.Tech CS"
+                  placeholder="e.g. B.Tech CSE, BBA, B.Com (Hons), BA Economics"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -385,7 +430,7 @@ export default function ProfilePage() {
                 type="text"
                 value={headline}
                 onChange={(e) => setHeadline(e.target.value)}
-                placeholder="e.g. Case comp enthusiast & startup builder · Always down for DU fests & coffee chats"
+                placeholder="e.g. Case comp enthusiast & startup builder · Always down for Delhi college fests & coffee chats"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
               />
             </div>
@@ -398,7 +443,7 @@ export default function ProfilePage() {
                 rows={3}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
-                placeholder="Clubs/societies you're in, competitions you've done, or what kind of teammates & friends you want to meet..."
+                placeholder="Clubs/societies you're in, competitions you've done, or what kind of teammates & friends you want to meet across Delhi campuses..."
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
               />
             </div>
@@ -426,22 +471,49 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase text-slate-600">
-                Skills &amp; Strengths
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold uppercase text-slate-600">
+                  Skills &amp; Strengths
+                </label>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    isAtSkillLimit
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {skills.length} / {MAX_SKILLS} max
+                </span>
+              </div>
               <div className="flex flex-wrap gap-1.5">
-                {POPULAR_SKILLS.map((sk) => (
+                {POPULAR_SKILLS.map((sk) => {
+                  const selected = skills.includes(sk);
+                  const disabled = !selected && isAtSkillLimit;
+                  return (
+                    <button
+                      key={sk}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => toggleSkill(sk)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                        selected
+                          ? "bg-indigo-600 text-white"
+                          : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-white"
+                      }`}
+                    >
+                      {sk}
+                    </button>
+                  );
+                })}
+                {customSelectedSkills.map((sk) => (
                   <button
                     key={sk}
                     type="button"
-                    onClick={() => toggleTag(skills, setSkills, sk)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                      skills.includes(sk)
-                        ? "bg-indigo-600 text-white"
-                        : "border border-slate-200 bg-white text-slate-600"
-                    }`}
+                    onClick={() => toggleSkill(sk)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700"
                   >
                     {sk}
+                    <X className="h-3 w-3" />
                   </button>
                 ))}
               </div>
@@ -449,18 +521,35 @@ export default function ProfilePage() {
                 <input
                   type="text"
                   value={customSkill}
+                  disabled={isAtSkillLimit}
                   onChange={(e) => setCustomSkill(e.target.value)}
-                  placeholder="Add any custom skill (e.g. Tally, Illustrator, MUNs, Acting)..."
-                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addCustomSkill();
+                    }
+                  }}
+                  placeholder={
+                    isAtSkillLimit
+                      ? `Max ${MAX_SKILLS} skills reached — deselect one to add another`
+                      : "Add any custom skill (e.g. Tally, Illustrator, MUNs, Acting)..."
+                  }
+                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 />
                 <button
                   type="button"
+                  disabled={isAtSkillLimit || !customSkill.trim()}
                   onClick={addCustomSkill}
-                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
+                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Add
                 </button>
               </div>
+              {(skillError || isAtSkillLimit) && (
+                <p className="mt-1.5 text-xs font-medium text-amber-700">
+                  {skillError || `Maximum ${MAX_SKILLS} skills selected. Click any selected skill to swap it out.`}
+                </p>
+              )}
             </div>
 
             <div>
@@ -485,48 +574,83 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
-                  LinkedIn URL
-                </label>
+            <div className="space-y-3">
+              <div
+                className={`rounded-xl border p-3.5 ${
+                  linkedinError
+                    ? "border-red-300 bg-red-50/50"
+                    : "border-indigo-200 bg-indigo-50/60"
+                }`}
+              >
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-indigo-950">
+                    <Linkedin className="h-3.5 w-3.5 text-indigo-600" />
+                    LinkedIn URL
+                  </label>
+                  <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                    Required for UniMatch visibility
+                  </span>
+                </div>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   value={linkedinUrl}
-                  onChange={(e) => setLinkedinUrl(e.target.value)}
-                  placeholder="https://linkedin.com/in/..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  onChange={(e) => handleLinkedinChange(e.target.value)}
+                  placeholder="https://linkedin.com/in/your-profile"
+                  className={`w-full rounded-xl border bg-white px-3 py-2 text-xs focus:outline-none ${
+                    linkedinError
+                      ? "border-red-400 focus:border-red-500"
+                      : "border-indigo-200 focus:border-indigo-500"
+                  }`}
                 />
+                {linkedinError ? (
+                  <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-red-600">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    {linkedinError}
+                  </p>
+                ) : !linkedinUrl.trim() ? (
+                  <p className="mt-1.5 text-[11px] font-medium text-indigo-800">
+                    Add your LinkedIn profile so verified Delhi college students can discover and trust you on UniMatch.
+                  </p>
+                ) : (
+                  <p className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    Valid LinkedIn URL — your card is eligible for UniMatch discovery.
+                  </p>
+                )}
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
-                  GitHub URL (Optional)
-                </label>
-                <input
-                  type="url"
-                  value={githubUrl}
-                  onChange={(e) => setGithubUrl(e.target.value)}
-                  placeholder="https://github.com/..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
-                  Portfolio / Behance / Link
-                </label>
-                <input
-                  type="url"
-                  value={portfolioUrl}
-                  onChange={(e) => setPortfolioUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
-                />
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
+                    GitHub URL (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={githubUrl}
+                    onChange={(e) => setGithubUrl(e.target.value)}
+                    placeholder="https://github.com/..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
+                    Portfolio / Behance / Link
+                  </label>
+                  <input
+                    type="url"
+                    value={portfolioUrl}
+                    onChange={(e) => setPortfolioUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
 
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || Boolean(linkedinError)}
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
@@ -538,36 +662,61 @@ export default function ProfilePage() {
 
       {/* Right Column: Verification + My Activity */}
       <div className="space-y-5">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
           <h2 className="flex items-center gap-2 font-bold text-slate-900">
             <ShieldCheck className="h-5 w-5 text-emerald-600" />
             Verified Student Badge
           </h2>
+
           {profile?.is_verified ? (
-            <p className="mt-2 text-sm text-emerald-700 font-medium">
-              Your college ID is verified and your badge appears on UniMatch &amp; UniThrift.
-            </p>
-          ) : profile?.verification_status === "pending" ? (
-            <p className="mt-2 text-sm text-amber-700">
-              Your ID card is stored privately and awaiting admin review.
-            </p>
-          ) : (
-            <>
-              <p className="mt-1.5 text-xs text-slate-500">
-                Upload your DU / college ID card to earn the Verified Student badge (stored privately, visible only to admins).
+            <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5">
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-800">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                Verified Delhi College Student
               </p>
-              <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-100">
-                <Upload className="h-4 w-4" />
-                {uploadingId ? "Uploading..." : "Upload College ID"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleIdUpload}
-                  className="hidden"
-                />
-              </label>
-            </>
+              <p className="text-xs text-emerald-700">
+                Your badge is active across UniMatch &amp; UniThrift across GGSIPU, DU &amp; Delhi-NCR campuses.
+              </p>
+              {profile.college_email && (
+                <p className="flex items-center gap-1.5 rounded-lg bg-white/80 px-2.5 py-1.5 text-xs font-medium text-emerald-900">
+                  <Mail className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span className="truncate">{profile.college_email}</span>
+                </p>
+              )}
+            </div>
+          ) : profile?.verification_status === "pending" ? (
+            <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5">
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-amber-900">
+                <Clock className="h-4 w-4 shrink-0 text-amber-600" />
+                Verification Pending Review
+              </p>
+              <p className="text-xs text-amber-800">
+                Your ID card is stored privately and awaiting admin review. Want instant verification? Try College Email OTP on the verification page.
+              </p>
+            </div>
+          ) : profile?.verification_status === "rejected" ? (
+            <div className="space-y-1.5 rounded-xl border border-red-200 bg-red-50 p-3.5">
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-red-800">
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+                Verification Needs Attention
+              </p>
+              <p className="text-xs text-red-700">
+                {profile.verification_feedback ||
+                  "Your previous submission couldn't be verified. Please re-upload a clear college ID or verify via college email OTP."}
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              Verify with your GGSIPU, DU, or Delhi-NCR college ID card or official college email OTP to unlock the Verified Student badge on UniMatch &amp; UniThrift.
+            </p>
           )}
+
+          <Link
+            href="/verify"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-center text-xs font-bold text-white transition-colors hover:bg-indigo-600"
+          >
+            Go to Verification Page (ID Card / College Email OTP) →
+          </Link>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">

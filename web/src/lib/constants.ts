@@ -1,31 +1,89 @@
-import type { AcademicStream, BuilderRole, OpenToTag, SquadCategory } from "./types";
+import type { AcademicStream, BuilderRole, SquadCategory } from "./types";
 
-export const DELHI_COLLEGES = [
-  "SRCC (Shri Ram College of Commerce)",
-  "St. Stephen's College, DU",
-  "Hindu College, DU",
-  "Hansraj College, DU",
-  "Miranda House, DU",
-  "LSR (Lady Shri Ram College), DU",
-  "Kirori Mal College (KMC), DU",
-  "Ramjas College, DU",
-  "Sri Venkateswara College (Venky), DU",
-  "SSCBS (Shaheed Sukhdev College), DU",
-  "Gargi College, DU",
-  "ARSD College, DU",
-  "SGTB Khalsa College, DU",
-  "Other DU North / South Campus",
-  "DTU (Delhi Technological University)",
-  "NSUT (Netaji Subhas University of Technology)",
-  "IIIT Delhi",
-  "IIT Delhi",
-  "IGDTUW",
-  "GGSIPU (IP University)",
-  "Jamia Millia Islamia",
-  "Amity University Noida",
-  "Ashoka University",
-  "Other Delhi-NCR College",
-] as const;
+export const MAX_SKILLS = 5;
+
+export const COLLEGE_GROUPS: { label: string; colleges: readonly string[] }[] = [
+  {
+    label: "GGSIPU & Affiliated Colleges",
+    colleges: [
+      "USICT / GGSIPU Main Campus (Dwarka)",
+      "MAIT (Maharaja Agrasen Institute of Technology)",
+      "MSIT (Maharaja Surajmal Institute of Technology)",
+      "MSI (Maharaja Surajmal Institute)",
+      "VIPS (Vivekananda Institute of Professional Studies)",
+      "BPIT (Bhagwan Parshuram Institute of Technology)",
+      "BVCOE (Bharati Vidyapeeth's College of Engineering)",
+      "ADGIPS / ADGITM (Dr. Akhilesh Das Gupta Institute)",
+      "GTBIT (Guru Tegh Bahadur Institute of Technology)",
+      "MAIMS (Maharaja Agrasen Institute of Management Studies)",
+      "JIMS Rohini (GGSIPU)",
+      "JIMS Vasant Kunj (GGSIPU)",
+      "IITM / IINTM Janakpuri (GGSIPU)",
+      "RDIAS (Rukmini Devi Institute, GGSIPU)",
+      "TIPS (Trinity Institute, GGSIPU)",
+      "FIMT (Fairfield Institute, GGSIPU)",
+      "HMRITM (GGSIPU)",
+      "DTC (Delhi Technical Campus, GGSIPU)",
+      "Other GGSIPU Affiliated College",
+    ],
+  },
+  {
+    label: "Delhi University (DU) Colleges",
+    colleges: [
+      "SRCC (Shri Ram College of Commerce, DU)",
+      "St. Stephen's College (DU)",
+      "Hindu College (DU)",
+      "Hansraj College (DU)",
+      "Miranda House (DU)",
+      "LSR (Lady Shri Ram College, DU)",
+      "Kirori Mal College (KMC, DU)",
+      "Ramjas College (DU)",
+      "Sri Venkateswara College (Venky, DU)",
+      "SSCBS (Shaheed Sukhdev College, DU)",
+      "Gargi College (DU)",
+      "ARSD College (DU)",
+      "SGTB Khalsa College (DU)",
+      "IPCW (Indraprastha College for Women, DU)",
+      "SBSC (Shaheed Bhagat Singh College, DU)",
+      "DCAC (Delhi College of Arts & Commerce, DU)",
+      "Other Delhi University (DU) College",
+    ],
+  },
+  {
+    label: "Other Delhi-NCR Colleges",
+    colleges: [
+      "DTU (Delhi Technological University)",
+      "NSUT (Netaji Subhas University of Technology)",
+      "IIIT Delhi",
+      "IIT Delhi",
+      "IGDTUW",
+      "Jamia Millia Islamia",
+      "Amity University Noida",
+      "Ashoka University",
+      "Shiv Nadar University",
+      "Other Delhi-NCR College",
+    ],
+  },
+];
+
+export const DELHI_COLLEGES: string[] = COLLEGE_GROUPS.flatMap((g) => [...g.colleges]);
+
+export function isValidLinkedInUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  return /^(https?:\/\/)?(www\.)?linkedin\.com\/(in|pub)\/[^\s/]+/i.test(trimmed);
+}
+
+export function isProfileComplete(
+  profile: { college?: string | null; linkedin_url?: string | null; skills?: string[] | null } | null | undefined
+): boolean {
+  if (!profile) return false;
+  const hasCollege = Boolean(profile.college && profile.college.trim().length > 0);
+  const hasLinkedIn = isValidLinkedInUrl(profile.linkedin_url);
+  const skillCount = Array.isArray(profile.skills) ? profile.skills.filter(Boolean).length : 0;
+  return hasCollege && hasLinkedIn && skillCount >= 1 && skillCount <= MAX_SKILLS;
+}
 
 export const ACADEMIC_STREAMS: AcademicStream[] = [
   "Commerce & Finance",
@@ -51,12 +109,12 @@ export const BUILDER_ROLES: BuilderRole[] = [
   "Startup Operations",
 ];
 
-export const OPEN_TO_OPTIONS: OpenToTag[] = [
+export const OPEN_TO_OPTIONS: string[] = [
   "Case Competitions",
   "Hackathons",
   "Startup Co-founder",
   "Campus Friends & Projects",
-  "DU Fests & Societies",
+  "Campus Fests & Societies",
   "Research & Study Buddy",
   "Content / Reel Partner",
   "Freelance / Side Gigs",
@@ -87,7 +145,7 @@ export const CAMPUS_INTERESTS = [
   "Startups & E-Cell",
   "Case Comps & Consulting",
   "Hackathons",
-  "DU Fests & Societies",
+  "Campus Fests & Societies",
   "Finance & Investing",
   "Debating & MUNs",
   "Filmmaking & Photography",

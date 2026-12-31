@@ -56,7 +56,7 @@ export default function OpenSquadsPage() {
             Open Competition &amp; Startup Squads
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Case comps, hackathons, DU fests, and startup teams recruiting teammates right now.
+            Case comps, hackathons, college fests, and startup teams recruiting teammates across GGSIPU · DU · DTU · NSUT &amp; Delhi-NCR.
           </p>
         </div>
         <Link
@@ -109,7 +109,7 @@ export default function OpenSquadsPage() {
           <Rocket className="mx-auto h-9 w-9 text-indigo-400" />
           <h3 className="mt-3 text-base font-bold text-slate-900">No open squads yet</h3>
           <p className="mt-1 text-sm text-slate-500">
-            Post your DU case competition, hackathon, or startup team and recruit across Commerce, Arts &amp; Tech!
+            Post your Delhi campus case competition, hackathon, or startup team and recruit across GGSIPU, DU, DTU, NSUT — Commerce, Arts, Law &amp; Tech!
           </p>
           <Link
             href="/unimatch/new"

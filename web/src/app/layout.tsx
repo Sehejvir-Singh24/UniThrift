@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
+import { VerificationGuard } from "@/components/VerificationGuard";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -31,7 +32,7 @@ export default function RootLayout({
         <AuthProvider>
           <Navbar />
           <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-            {children}
+            <VerificationGuard>{children}</VerificationGuard>
           </main>
         </AuthProvider>
       </body>

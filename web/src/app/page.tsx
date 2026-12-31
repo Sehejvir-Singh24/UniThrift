@@ -29,7 +29,7 @@ export default function GatewayPage() {
           Welcome to UniThrift 🎓
         </h1>
         <p className="mt-2.5 text-sm sm:text-base text-slate-500 max-w-lg mx-auto">
-          Choose your platform — verified student marketplace or campus teammate &amp; friend discovery across DU &amp; Delhi colleges.
+          Choose your platform — verified student marketplace or campus teammate &amp; friend discovery across GGSIPU · DU · DTU · NSUT &amp; Delhi-NCR colleges.
         </p>
       </div>
 
@@ -85,7 +85,7 @@ export default function GatewayPage() {
 
           <div className="relative z-10 flex items-center justify-between">
             <span className="rounded-full bg-white/20 backdrop-blur-md border border-white/25 px-3 py-1 text-xs font-bold text-white">
-              DU · Commerce · Arts · Tech
+              GGSIPU · DU · DTU · NSUT &amp; NCR
             </span>
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 backdrop-blur-md text-white group-hover:scale-110 transition-transform">
               <ArrowUpRight className="h-4 w-4" />

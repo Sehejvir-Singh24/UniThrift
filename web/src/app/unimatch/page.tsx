@@ -33,28 +33,120 @@ const STREAM_FILTERS = [
   { id: "Management", label: "BMS / Law / Design" },
 ] as const;
 
-// Optional demo deck (ONLY activated if the user explicitly clicks "Preview Sample DU Cards"
+// Optional demo deck (ONLY activated if the user explicitly clicks "Preview Delhi Campus Deck"
 // when there are zero other live accounts left to swipe — never mixed into live users).
-const DEMO_DU_PROFILES: PublicProfile[] = [
+const DEMO_CAMPUS_PROFILES: PublicProfile[] = [
+  {
+    id: "demo-aarav",
+    full_name: "Aarav Sharma",
+    avatar_url: null,
+    profile_photos: [],
+    college: "MAIT (Maharaja Agrasen Institute of Technology)",
+    stream: "Tech & Engineering",
+    major: "B.Tech Computer Science",
+    year_of_study: "3rd Year",
+    is_verified: true,
+    headline: "Full-Stack & AI builder at MAIT · Looking for business/design teammates for SIH & startup MVP",
+    builder_role: "Full-Stack / Coding",
+    skills: ["React / Next.js", "Python / Data Analysis", "AI Tools & Prompting", "SQL / Databases"],
+    interests: ["Hackathons", "Startups & E-Cell", "Campus Fests & Societies", "Campus Cafes & Hangouts"],
+    open_to: ["Hackathons", "Startup Co-founder", "Campus Friends & Projects"],
+    bio: "Building fast AI & web prototypes at MAIT Rohini. Looking to team up with students across GGSIPU, DU, DTU & NSUT who rock at pitching, strategy, or UI/UX so we can ship winning hackathon apps.",
+    github_url: "https://github.com/aaravsharma-dev",
+    linkedin_url: "https://www.linkedin.com/in/aarav-sharma-mait",
+    portfolio_url: null,
+    projects: null,
+    availability_status: "open",
+    created_at: new Date().toISOString(),
+  },
   {
     id: "demo-ananya",
     full_name: "Ananya Verma",
     avatar_url: null,
     profile_photos: [],
-    college: "SRCC (Shri Ram College of Commerce)",
+    college: "SRCC (Shri Ram College of Commerce, DU)",
     stream: "Commerce & Finance",
     major: "B.Com (Hons)",
     year_of_study: "2nd Year",
     is_verified: true,
-    headline: "National case-comp finalist · Looking for a startup co-founder & pitch teammates",
+    headline: "National case-comp finalist · Looking for a startup co-founder & cross-college pitch teammates",
     builder_role: "Strategy & Case Comps",
     skills: ["Case Competitions", "Excel & Financial Modeling", "Pitch Decks & PPT", "Market Research"],
     interests: ["Startups & E-Cell", "Case Comps & Consulting", "Finance & Investing", "Campus Cafes & Hangouts"],
     open_to: ["Case Competitions", "Startup Co-founder", "Campus Friends & Projects"],
-    bio: "Part of the Consulting Club at SRCC. Always down to team up for DU case comps, E-Summit pitch decks, or brainstorm a consumer startup over iced coffee in Hudson Lane.",
+    bio: "Part of the Consulting Club at SRCC. Always down to team up across Delhi campuses for case comps, E-Summit pitch decks, or brainstorming a consumer startup over iced coffee.",
     github_url: null,
-    linkedin_url: "https://linkedin.com",
+    linkedin_url: "https://www.linkedin.com/in/ananya-verma-srcc",
     portfolio_url: null,
+    projects: null,
+    availability_status: "open",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "demo-devika",
+    full_name: "Devika Arora",
+    avatar_url: null,
+    profile_photos: [],
+    college: "VIPS (Vivekananda Institute of Professional Studies)",
+    stream: "Law",
+    major: "BA LLB (Hons) & Media",
+    year_of_study: "3rd Year",
+    is_verified: true,
+    headline: "MUN chair, moot court speaker & brand strategist at VIPS · Open to fests, debates & startup ops",
+    builder_role: "Marketing & Brand",
+    skills: ["Legal Research / MUNs", "Public Speaking & Debate", "Marketing & Growth", "Content & Copywriting"],
+    interests: ["Debating & MUNs", "Campus Fests & Societies", "Startups & E-Cell", "Books & Podcasts"],
+    open_to: ["Campus Fests & Societies", "Case Competitions", "Campus Friends & Projects"],
+    bio: "Active in VIPS Pitampura debating & media societies. Love collaborating with engineering, commerce & arts folks across Delhi for national MUNs, brand case comps, and student startups.",
+    github_url: null,
+    linkedin_url: "https://www.linkedin.com/in/devika-arora-vips",
+    portfolio_url: null,
+    projects: null,
+    availability_status: "open",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "demo-meera",
+    full_name: "Meera Nair",
+    avatar_url: null,
+    profile_photos: [],
+    college: "Miranda House (DU)",
+    stream: "Arts & Humanities",
+    major: "BA (Hons) Psychology & English",
+    year_of_study: "2nd Year",
+    is_verified: true,
+    headline: "Debater, brand storyteller & reels creator · Open to college fests, MUNs & creative collabs",
+    builder_role: "Content, Writing & Debate",
+    skills: ["Public Speaking & Debate", "Content & Copywriting", "Video Editing / Reels", "Canva & Graphic Design"],
+    interests: ["Debating & MUNs", "Campus Fests & Societies", "Filmmaking & Photography", "Psychology & Literature"],
+    open_to: ["Campus Fests & Societies", "Content / Reel Partner", "Campus Friends & Projects"],
+    bio: "Love meeting driven friends across DU, GGSIPU & Delhi-NCR for debate tournaments, short films, brand strategy competitions, or building a student media page together.",
+    github_url: null,
+    linkedin_url: "https://www.linkedin.com/in/meera-nair-miranda",
+    portfolio_url: "https://behance.net",
+    projects: null,
+    availability_status: "open",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "demo-rohan",
+    full_name: "Rohan Sethi",
+    avatar_url: null,
+    profile_photos: [],
+    college: "MSIT (Maharaja Surajmal Institute of Technology)",
+    stream: "Management (BMS/BBA)",
+    major: "B.Tech IT & Product Design",
+    year_of_study: "2nd Year",
+    is_verified: true,
+    headline: "Product designer & frontend builder at MSIT · Hunting teammates for hackathons & side projects",
+    builder_role: "Design & Creative",
+    skills: ["UI/UX & Figma", "React / Next.js", "Pitch Decks & PPT", "AI Tools & Prompting"],
+    interests: ["Hackathons", "Design & Fashion", "Startups & E-Cell", "Music & Jamming"],
+    open_to: ["Hackathons", "Startup Co-founder", "Freelance / Side Gigs"],
+    bio: "Obsessed with clean UI and shipping real campus products from Janakpuri. Looking for backend coders, marketers, or campus founders from any Delhi college to build together.",
+    github_url: "https://github.com/rohansethi-ui",
+    linkedin_url: "https://www.linkedin.com/in/rohan-sethi-msit",
+    portfolio_url: "https://dribbble.com",
     projects: null,
     availability_status: "open",
     created_at: new Date().toISOString(),
@@ -66,63 +158,17 @@ const DEMO_DU_PROFILES: PublicProfile[] = [
     profile_photos: [],
     college: "DTU (Delhi Technological University)",
     stream: "Tech & Engineering",
-    major: "B.Tech Computer Science",
+    major: "B.Tech Software Engineering",
     year_of_study: "3rd Year",
     is_verified: true,
-    headline: "Full-Stack & AI builder · Looking for a business/design teammate for SIH & startup MVP",
-    builder_role: "Full-Stack / Coding",
-    skills: ["React / Next.js", "Python / Data Analysis", "AI Tools & Prompting", "UI/UX & Figma"],
-    interests: ["Hackathons", "Startups & E-Cell", "Music & Jamming", "Campus Cafes & Hangouts"],
-    open_to: ["Hackathons", "Startup Co-founder", "Campus Friends & Projects"],
-    bio: "I handle code & AI prototypes fast — looking to connect with DU Commerce/Arts folks who are strong at pitching, marketing, or design so we can actually win hackathons & ship startups.",
-    github_url: "https://github.com",
-    linkedin_url: "https://linkedin.com",
-    portfolio_url: null,
-    projects: null,
-    availability_status: "open",
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "demo-meera",
-    full_name: "Meera Nair",
-    avatar_url: null,
-    profile_photos: [],
-    college: "Miranda House, DU",
-    stream: "Arts & Humanities",
-    major: "BA (Hons) Psychology & English",
-    year_of_study: "2nd Year",
-    is_verified: true,
-    headline: "Debater, brand storyteller & reels creator · Open to DU fests, MUNs & creative collabs",
-    builder_role: "Content, Writing & Debate",
-    skills: ["Public Speaking & Debate", "Content & Copywriting", "Video Editing / Reels", "Canva & Graphic Design"],
-    interests: ["Debating & MUNs", "DU Fests & Societies", "Filmmaking & Photography", "Psychology & Literature"],
-    open_to: ["DU Fests & Societies", "Content / Reel Partner", "Campus Friends & Projects"],
-    bio: "Love meeting driven friends across North & South Campus for debate tournaments, short films, brand strategy competitions, or building a student media page together.",
-    github_url: null,
-    linkedin_url: "https://linkedin.com",
-    portfolio_url: "https://behance.net",
-    projects: null,
-    availability_status: "open",
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "demo-rohan",
-    full_name: "Rohan Khanna",
-    avatar_url: null,
-    profile_photos: [],
-    college: "Hansraj College, DU",
-    stream: "Economics & Policy",
-    major: "BA (Hons) Economics",
-    year_of_study: "3rd Year",
-    is_verified: true,
-    headline: "Policy + fintech nerd · Building a student investing club & hunting competition teammates",
-    builder_role: "Finance & Markets",
-    skills: ["Economics & Policy", "Excel & Financial Modeling", "Public Speaking & Debate", "Python / Data Analysis"],
-    interests: ["Finance & Investing", "Case Comps & Consulting", "Books & Podcasts", "Fitness & Sports"],
-    open_to: ["Case Competitions", "Research & Study Buddy", "Startup Co-founder"],
-    bio: "Looking for friendly, ambitious teammates from any stream to crack national economics & strategy competitions or co-write research papers.",
-    github_url: null,
-    linkedin_url: "https://linkedin.com",
+    headline: "DTU E-Cell & hackathon lead · Recruiting cross-stream teammates for fintech & AI competitions",
+    builder_role: "Startup Operations",
+    skills: ["React / Next.js", "Python / Data Analysis", "Market Research", "Event Management"],
+    interests: ["Startups & E-Cell", "Hackathons", "Finance & Investing", "Fitness & Sports"],
+    open_to: ["Hackathons", "Startup Co-founder", "Research & Study Buddy"],
+    bio: "Love blending DTU engineering with GGSIPU & DU commerce/arts talent. Always up for national hackathons, E-Summit case comps, or co-founding a campus venture.",
+    github_url: "https://github.com/kabirmalhotra-dtu",
+    linkedin_url: "https://www.linkedin.com/in/kabir-malhotra-dtu",
     portfolio_url: null,
     projects: null,
     availability_status: "open",
@@ -226,7 +272,7 @@ export default function UniMatchSwipePage() {
         const msg = error.message || "";
         if (msg.includes("does not exist") || msg.includes("schema cache")) {
           setSchemaNotice(
-            "Run the v2 SQL migration (supabase/migrations/20261231000000_v2_security_and_builder_unimatch.sql) in Supabase SQL Editor to enable the full DU-wide swipe deck & connections."
+            "Run the v2 SQL migration (supabase/migrations/20261231000000_v2_security_and_builder_unimatch.sql) in Supabase SQL Editor to enable the full Delhi campus swipe deck & connections."
           );
         }
       }
@@ -263,7 +309,7 @@ export default function UniMatchSwipePage() {
   }, [user]);
 
   const activeDeck = useMemo(() => {
-    const source = demoMode ? DEMO_DU_PROFILES : profiles;
+    const source = demoMode ? DEMO_CAMPUS_PROFILES : profiles;
     return source.filter((p) => !swipedIds.has(p.id) && matchesStream(p, streamFilter));
   }, [demoMode, profiles, swipedIds, streamFilter]);
 
@@ -457,7 +503,7 @@ export default function UniMatchSwipePage() {
           </h2>
           <p className="mt-1.5 text-sm text-slate-500">
             No more {streamFilter === "All" ? "" : `${streamFilter} `}student profiles in your deck right now.
-            Complete your profile, check Open Squads, or try the sample DU swipe deck.
+            Complete your profile, check Open Squads, or try the sample Delhi campus deck (GGSIPU · DU · DTU · NSUT).
           </p>
 
           <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2.5">
@@ -472,7 +518,7 @@ export default function UniMatchSwipePage() {
                 className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
               >
                 <Sparkles className="h-4 w-4" />
-                Preview DU Swipe Deck
+                Preview Delhi Campus Deck
               </button>
             )}
             {demoMode && (
@@ -605,7 +651,7 @@ export default function UniMatchSwipePage() {
                 <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-200">
                   <Building2 className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
                   <span className="truncate">
-                    {currentProfile.college || "DU / Delhi Campus"}
+                    {currentProfile.college || "Delhi-NCR Campus"}
                     {currentProfile.major ? ` · ${currentProfile.major}` : ""}
                     {currentProfile.year_of_study ? ` (${currentProfile.year_of_study})` : ""}
                   </span>
