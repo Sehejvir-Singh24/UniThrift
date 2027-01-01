@@ -277,7 +277,16 @@ export default function UniMatchSwipePage() {
         }
       }
 
-      const loaded = ((data || []) as PublicProfile[]).filter((p) => p.id !== user?.id);
+      // Only surface verified, complete profiles (college + photo + at least 1 skill)
+      // so incomplete/unverified ghost profiles never pollute the live swipe deck.
+      const loaded = ((data || []) as PublicProfile[]).filter((p) => {
+        if (p.id === user?.id) return false;
+        if (!p.is_verified) return false;
+        if (!p.college || !p.college.trim()) return false;
+        if (!p.skills || p.skills.length === 0) return false;
+        if (getProfilePhotos(p).length === 0) return false;
+        return true;
+      });
 
       const alreadySwiped = new Set<string>();
       if (user) {

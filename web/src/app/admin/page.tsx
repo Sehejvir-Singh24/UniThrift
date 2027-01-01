@@ -67,19 +67,30 @@ export default function AdminPage() {
   const [tab, setTab] = useState<"verifications" | "products" | "squads" | "sponsors" | "broadcast">("verifications");
   const [loading, setLoading] = useState(true);
 
-  // Email Broadcast (Happy New Year 2027) state
-  const [campaignKey, setCampaignKey] = useState("happy-new-year-2027");
-  const [broadcastSubject, setBroadcastSubject] = useState("✨ Happy New Year 2027 from UniThrift & UniMatch!");
+  // Email Broadcast state (Happy New Year 2027 + Profile Completion Warning)
+  const [broadcastTemplate, setBroadcastTemplate] = useState<"happy_new_year_2027" | "profile_completion_warning">("profile_completion_warning");
+  const [broadcastSegment, setBroadcastSegment] = useState<"all" | "incomplete_or_unverified" | "unverified_only">("incomplete_or_unverified");
+  const [campaignKey, setCampaignKey] = useState("profile-completion-jan-2027");
+  const [broadcastSubject, setBroadcastSubject] = useState("⚠️ Action Required: Complete your UniMatch profile to keep it active");
   const [broadcastNote, setBroadcastNote] = useState(
-    "Wishing you a breakout 2027 filled with new friendships, hackathon & case-comp wins, bold side projects, and unforgettable campus memories across Delhi!"
+    "We just launched the revamped UniMatch 2027 for verified Delhi college students (GGSIPU, DU, DTU, NSUT & NCR). Complete your missing details within 7 days to stay visible on UniMatch—inactive incomplete profiles will be hidden or removed."
   );
+  const [alsoNotify, setAlsoNotify] = useState(true);
   const [batchSize, setBatchSize] = useState(90);
   const [broadcastStats, setBroadcastStats] = useState<{
     totalRecipients: number;
     alreadySent: number;
     remaining: number;
+    activeProviders?: string[];
+    breakdown?: {
+      missingVerification: number;
+      missingCollege: number;
+      missingPhoto: number;
+      missingSkills: number;
+      missingLinkedin: number;
+    };
   } | null>(null);
-  const [broadcastBusy, setBroadcastBusy] = useState<"idle" | "status" | "test" | "batch">("idle");
+  const [broadcastBusy, setBroadcastBusy] = useState<"idle" | "status" | "test" | "batch" | "notify">("idle");
   const [broadcastFeedback, setBroadcastFeedback] = useState<string | null>(null);
 
   const [pendingUsers, setPendingUsers] = useState<AdminPendingProfile[]>([]);
@@ -283,6 +294,26 @@ export default function AdminPage() {
     else await loadAll();
   }
 
+  function selectBroadcastTemplate(nextTemplate: "happy_new_year_2027" | "profile_completion_warning") {
+    setBroadcastTemplate(nextTemplate);
+    setBroadcastFeedback(null);
+    if (nextTemplate === "happy_new_year_2027") {
+      setBroadcastSegment("all");
+      setCampaignKey("happy-new-year-2027");
+      setBroadcastSubject("✨ Happy New Year 2027 from UniThrift & UniMatch!");
+      setBroadcastNote(
+        "Wishing you a breakout 2027 filled with new friendships, hackathon & case-comp wins, bold side projects, and unforgettable campus memories across Delhi!"
+      );
+    } else {
+      setBroadcastSegment("incomplete_or_unverified");
+      setCampaignKey("profile-completion-jan-2027");
+      setBroadcastSubject("⚠️ Action Required: Complete your UniMatch profile to keep it active");
+      setBroadcastNote(
+        "We just launched the revamped UniMatch 2027 for verified Delhi college students (GGSIPU, DU, DTU, NSUT & NCR). Complete your missing details within 7 days to stay visible on UniMatch—inactive incomplete profiles will be hidden or removed."
+      );
+    }
+  }
+
   const fetchBroadcastStatus = useCallback(async () => {
     setBroadcastBusy("status");
     try {
@@ -295,7 +326,12 @@ export default function AdminPage() {
           Authorization: `Bearer ${session.access_token}`,
           apikey: SUPABASE_ANON_KEY,
         },
-        body: JSON.stringify({ mode: "status", campaign_key: campaignKey }),
+        body: JSON.stringify({
+          mode: "status",
+          template: broadcastTemplate,
+          segment: broadcastSegment,
+          campaign_key: campaignKey,
+        }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -303,6 +339,8 @@ export default function AdminPage() {
           totalRecipients: data.totalRecipients ?? 0,
           alreadySent: data.alreadySent ?? 0,
           remaining: data.remaining ?? 0,
+          activeProviders: data.activeProviders || [],
+          breakdown: data.breakdown,
         });
       } else {
         setBroadcastFeedback(data.error || "Could not load campaign stats.");
@@ -312,7 +350,7 @@ export default function AdminPage() {
     } finally {
       setBroadcastBusy("idle");
     }
-  }, [campaignKey]);
+  }, [campaignKey, broadcastTemplate, broadcastSegment]);
 
   useEffect(() => {
     if (isAdmin && tab === "broadcast") {
@@ -335,6 +373,8 @@ export default function AdminPage() {
         },
         body: JSON.stringify({
           mode: "test",
+          template: broadcastTemplate,
+          segment: broadcastSegment,
           campaign_key: campaignKey,
           subject: broadcastSubject,
           custom_note: broadcastNote,
@@ -342,9 +382,42 @@ export default function AdminPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Test send failed.");
-      setBroadcastFeedback(`Test email sent to ${data.sentTo}! Check your inbox to preview it.`);
+      setBroadcastFeedback(`Test email sent to ${data.sentTo} via ${data.provider || "provider"}! Check your inbox.`);
     } catch (err) {
       setBroadcastFeedback(err instanceof Error ? err.message : "Test email failed.");
+    } finally {
+      setBroadcastBusy("idle");
+    }
+  }
+
+  async function handleNotifyAllInAppPush() {
+    const count = broadcastStats?.totalRecipients ?? 0;
+    if (!confirm(`Send an In-App Bell & Chrome Push notification to all ${count} targeted user(s)? (100% free, uses 0 email quota)`)) return;
+    setBroadcastBusy("notify");
+    setBroadcastFeedback(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("Sign in required.");
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/send-broadcast-email`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+          apikey: SUPABASE_ANON_KEY,
+        },
+        body: JSON.stringify({
+          mode: "notify_only",
+          template: broadcastTemplate,
+          segment: broadcastSegment,
+          subject: broadcastSubject,
+          custom_note: broadcastNote,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Notification broadcast failed.");
+      setBroadcastFeedback(`Sent In-App Bell + Chrome Push notifications to ${data.notifiedCount} user(s)!`);
+    } catch (err) {
+      setBroadcastFeedback(err instanceof Error ? err.message : "Failed to notify users.");
     } finally {
       setBroadcastBusy("idle");
     }
@@ -353,12 +426,12 @@ export default function AdminPage() {
   async function handleSendBroadcastBatch() {
     const countToSend = Math.min(batchSize, broadcastStats?.remaining ?? batchSize);
     if (countToSend <= 0) {
-      setBroadcastFeedback("All registered users have already received this campaign!");
+      setBroadcastFeedback("All targeted users have already received this campaign!");
       return;
     }
     if (
       !confirm(
-        `Send "${broadcastSubject}" to up to ${countToSend} unsent registered user(s)? Already-emailed users are automatically skipped.`
+        `Send "${broadcastSubject}" to up to ${countToSend} unsent targeted user(s)? Already-emailed users are automatically skipped.`
       )
     ) {
       return;
@@ -377,24 +450,29 @@ export default function AdminPage() {
         },
         body: JSON.stringify({
           mode: "send_batch",
+          template: broadcastTemplate,
+          segment: broadcastSegment,
           campaign_key: campaignKey,
           subject: broadcastSubject,
           custom_note: broadcastNote,
           batch_size: batchSize,
+          also_notify: alsoNotify,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Batch send failed.");
-      setBroadcastStats({
+      setBroadcastStats((prev) => ({
+        ...prev,
         totalRecipients: data.totalRecipients ?? 0,
         alreadySent: data.alreadySent ?? 0,
         remaining: data.remaining ?? 0,
-      });
+      }));
       const extra = data.rateLimited
-        ? " Paused cleanly because provider daily limit was reached — click Send Next Batch tomorrow to finish remaining users."
+        ? " Paused cleanly because all active providers hit their daily limit — click Send Batch tomorrow (or add Brevo/Mailjet key) for the rest."
         : "";
+      const providersText = data.providersUsed?.length ? ` via ${data.providersUsed.join(" + ")}` : "";
       setBroadcastFeedback(
-        `Batch complete: Sent ${data.sentCount}, Failed ${data.failedCount}, Remaining ${data.remaining}.${extra}${data.lastError ? ` (${data.lastError})` : ""}`
+        `Batch complete${providersText}: Sent ${data.sentCount} emails${data.notifiedCount ? ` + ${data.notifiedCount} bell/push alerts` : ""}, Failed ${data.failedCount}, Remaining ${data.remaining}.${extra}${data.lastError ? ` (${data.lastError})` : ""}`
       );
     } catch (err) {
       setBroadcastFeedback(err instanceof Error ? err.message : "Batch send failed.");
@@ -763,7 +841,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
                 <Sparkles className="h-5 w-5 text-indigo-600" />
-                Happy New Year 2027 Broadcast
+                Email &amp; Push Broadcast Studio
               </h2>
               <button
                 type="button"
@@ -775,10 +853,68 @@ export default function AdminPage() {
               </button>
             </div>
 
+            {/* Template Switcher */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => selectBroadcastTemplate("profile_completion_warning")}
+                className={`rounded-xl border p-3 text-left text-xs font-bold transition-all ${
+                  broadcastTemplate === "profile_completion_warning"
+                    ? "border-amber-400 bg-amber-50 text-amber-950 ring-1 ring-amber-300"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                ⚠️ Complete Profile Warning
+                <span className="mt-0.5 block font-normal text-[11px] text-slate-500">
+                  Personalized missing items checklist
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => selectBroadcastTemplate("happy_new_year_2027")}
+                className={`rounded-xl border p-3 text-left text-xs font-bold transition-all ${
+                  broadcastTemplate === "happy_new_year_2027"
+                    ? "border-indigo-400 bg-indigo-50 text-indigo-950 ring-1 ring-indigo-300"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                ✨ Happy New Year 2027
+                <span className="mt-0.5 block font-normal text-[11px] text-slate-500">
+                  Festive greeting + v2 relaunch
+                </span>
+              </button>
+            </div>
+
+            {/* Missing Fields Breakdown */}
+            {broadcastStats?.breakdown && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                  Live Missing Profile Audit
+                </p>
+                <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                  <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-red-800">
+                    Unverified: {broadcastStats.breakdown.missingVerification}
+                  </span>
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
+                    No College: {broadcastStats.breakdown.missingCollege}
+                  </span>
+                  <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-indigo-900">
+                    No Photo: {broadcastStats.breakdown.missingPhoto}
+                  </span>
+                  <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-slate-800">
+                    No Skills: {broadcastStats.breakdown.missingSkills}
+                  </span>
+                  <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-sky-900">
+                    No LinkedIn: {broadcastStats.breakdown.missingLinkedin}
+                  </span>
+                </div>
+              </div>
+            )}
+
             {broadcastStats && (
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <span className="text-[11px] font-semibold uppercase text-slate-500">Total Users</span>
+                  <span className="text-[11px] font-semibold uppercase text-slate-500">Targeted</span>
                   <p className="mt-0.5 text-xl font-bold text-slate-900">{broadcastStats.totalRecipients}</p>
                 </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
@@ -792,18 +928,36 @@ export default function AdminPage() {
               </div>
             )}
 
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <strong>Resend Free Tier Tip (100/day):</strong> Send a batch of <strong>90</strong> today (leaves 10/day buffer for OTPs/connects), then click Send Batch tomorrow for the remaining users—duplicate sends are blocked automatically.
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+              <strong>Multi-Provider Free Router Active:</strong>{" "}
+              {broadcastStats?.activeProviders?.length
+                ? broadcastStats.activeProviders.join(" → ")
+                : "Resend"}
+              . Add <code>BREVO_API_KEY</code> (300/day) and/or <code>MAILJET_API_KEY</code> (200/day) in Supabase Edge Function Secrets to auto-rollover up to <strong>600 free emails/day</strong>.
             </div>
 
             <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">Campaign ID (Deduplication Key)</label>
-                <input
-                  value={campaignKey}
-                  onChange={(e) => setCampaignKey(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">Audience Segment</label>
+                  <select
+                    value={broadcastSegment}
+                    onChange={(e) => setBroadcastSegment(e.target.value as typeof broadcastSegment)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
+                  >
+                    <option value="incomplete_or_unverified">Incomplete / Unverified Profiles</option>
+                    <option value="unverified_only">Unverified Only (No ID/Email)</option>
+                    <option value="all">All Registered Users</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">Campaign Dedupe Key</label>
+                  <input
+                    value={campaignKey}
+                    onChange={(e) => setCampaignKey(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                  />
+                </div>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">Email Subject</label>
@@ -814,7 +968,7 @@ export default function AdminPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">Personal Founder Message</label>
+                <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">Message</label>
                 <textarea
                   rows={3}
                   value={broadcastNote}
@@ -822,16 +976,27 @@ export default function AdminPage() {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm"
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">Batch Size (Max 150)</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={150}
-                  value={batchSize}
-                  onChange={(e) => setBatchSize(Math.min(150, Math.max(1, Number(e.target.value) || 90)))}
-                  className="w-32 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold"
-                />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">Batch Size (Max 300)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={300}
+                    value={batchSize}
+                    onChange={(e) => setBatchSize(Math.min(300, Math.max(1, Number(e.target.value) || 90)))}
+                    className="w-28 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pt-4">
+                  <input
+                    type="checkbox"
+                    checked={alsoNotify}
+                    onChange={(e) => setAlsoNotify(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  />
+                  Also send In-App Bell &amp; Chrome Push
+                </label>
               </div>
             </div>
 
@@ -841,33 +1006,45 @@ export default function AdminPage() {
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2.5 pt-2">
+            <div className="space-y-2.5 pt-2">
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  disabled={broadcastBusy !== "idle"}
+                  onClick={handleSendTestBroadcast}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {broadcastBusy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+                  Send Test Email
+                </button>
+                <button
+                  type="button"
+                  disabled={broadcastBusy !== "idle" || (broadcastStats !== null && broadcastStats.remaining === 0)}
+                  onClick={handleSendBroadcastBatch}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  {broadcastBusy === "batch" ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Sending Batch...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4" />
+                      Send Email Batch ({Math.min(batchSize, broadcastStats?.remaining ?? batchSize)})
+                    </>
+                  )}
+                </button>
+              </div>
               <button
                 type="button"
-                disabled={broadcastBusy !== "idle"}
-                onClick={handleSendTestBroadcast}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                disabled={broadcastBusy !== "idle" || !broadcastStats?.totalRecipients}
+                onClick={handleNotifyAllInAppPush}
+                className="w-full rounded-xl border border-emerald-200 bg-emerald-50 py-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
               >
-                {broadcastBusy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
-                Send Test to Me First
-              </button>
-              <button
-                type="button"
-                disabled={broadcastBusy !== "idle" || (broadcastStats !== null && broadcastStats.remaining === 0)}
-                onClick={handleSendBroadcastBatch}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
-              >
-                {broadcastBusy === "batch" ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Sending Batch (~1 min)...
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-4 w-4" />
-                    Send Batch to Next {Math.min(batchSize, broadcastStats?.remaining ?? batchSize)} Users
-                  </>
-                )}
+                {broadcastBusy === "notify"
+                  ? "Sending Bell + Chrome Push..."
+                  : `🔔 Send Free In-App + Chrome Push Only to All ${broadcastStats?.totalRecipients ?? 0} Users (Uses 0 Email Quota)`}
               </button>
             </div>
           </div>
@@ -877,39 +1054,73 @@ export default function AdminPage() {
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Live Template Preview
             </p>
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="bg-gradient-to-br from-slate-900 via-indigo-900 to-indigo-600 p-6 text-center text-white">
-                <span className="inline-block rounded-full border border-amber-300/40 bg-amber-400/20 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-amber-200">
-                  ✨ Happy New Year 2027 ✨
-                </span>
-                <h3 className="mt-3 text-xl font-extrabold leading-tight">
-                  Here&apos;s to Building Big in 2027, Student!
-                </h3>
-                <p className="mt-1 text-xs text-indigo-200">
-                  UniThrift &amp; UniMatch · GGSIPU · DU · DTU · NSUT &amp; Delhi-NCR
-                </p>
-              </div>
-              <div className="space-y-3 p-5 text-xs text-slate-700">
-                <p className="font-bold text-slate-900">Hey Student 👋</p>
-                <p className="leading-relaxed whitespace-pre-line">{broadcastNote}</p>
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3">
-                  <p className="font-bold text-indigo-900">🤝 Revamped UniMatch — Swipe for Teammates &amp; Campus Friends</p>
-                  <p className="mt-0.5 text-[11px] text-slate-600">
-                    Connect across Commerce, Arts, Management, Law &amp; Tech for hackathons, case comps, startups &amp; campus squads.
+            {broadcastTemplate === "profile_completion_warning" ? (
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="bg-slate-900 p-6 text-center text-white">
+                  <span className="inline-block rounded-full border border-amber-400/50 bg-amber-400/20 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-amber-200">
+                    ⚠️ Action Required · Keep Your Profile Active
+                  </span>
+                  <h3 className="mt-3 text-lg font-extrabold leading-tight">
+                    Complete Your UniMatch Profile, Student
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-300">
+                    Takes under 60 seconds · Keeps your account active for 2027
                   </p>
                 </div>
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                  <p className="font-bold text-emerald-900">🛍️ UniThrift Marketplace — Now 100% Free to List &amp; Chat</p>
-                  <p className="mt-0.5 text-[11px] text-slate-600">
-                    Buy &amp; sell textbooks, calculators, cycles &amp; hostel gear with zero listing fees.
-                  </p>
-                </div>
-                <div className="flex justify-center gap-2 pt-2">
-                  <span className="rounded-lg bg-indigo-600 px-4 py-2 text-[11px] font-bold text-white">Explore UniMatch 2027 →</span>
-                  <span className="rounded-lg bg-[#006e2f] px-4 py-2 text-[11px] font-bold text-white">Browse Marketplace</span>
+                <div className="space-y-3 p-5 text-xs text-slate-700">
+                  <p className="font-bold text-slate-900">Hi Student,</p>
+                  <p className="leading-relaxed whitespace-pre-line">{broadcastNote}</p>
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 space-y-1.5">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-red-700">
+                      Missing on your profile (auto-personalized per user):
+                    </p>
+                    <p className="font-semibold text-red-900">❌ Student ID or College Email Verification</p>
+                    <p className="font-semibold text-red-900">❌ College Name (GGSIPU / DU / Delhi-NCR)</p>
+                    <p className="font-semibold text-red-900">❌ Top 5 Skills</p>
+                    <p className="font-semibold text-red-900">❌ LinkedIn Profile Link</p>
+                  </div>
+                  <div className="text-center pt-2">
+                    <span className="inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white">
+                      Complete My Profile Now →
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="bg-gradient-to-br from-slate-900 via-indigo-900 to-indigo-600 p-6 text-center text-white">
+                  <span className="inline-block rounded-full border border-amber-300/40 bg-amber-400/20 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-amber-200">
+                    ✨ Happy New Year 2027 ✨
+                  </span>
+                  <h3 className="mt-3 text-xl font-extrabold leading-tight">
+                    Here&apos;s to Building Big in 2027, Student!
+                  </h3>
+                  <p className="mt-1 text-xs text-indigo-200">
+                    UniThrift &amp; UniMatch · GGSIPU · DU · DTU · NSUT &amp; Delhi-NCR
+                  </p>
+                </div>
+                <div className="space-y-3 p-5 text-xs text-slate-700">
+                  <p className="font-bold text-slate-900">Hey Student 👋</p>
+                  <p className="leading-relaxed whitespace-pre-line">{broadcastNote}</p>
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3">
+                    <p className="font-bold text-indigo-900">🤝 Revamped UniMatch — Swipe for Teammates &amp; Campus Friends</p>
+                    <p className="mt-0.5 text-[11px] text-slate-600">
+                      Connect across Commerce, Arts, Management, Law &amp; Tech for hackathons, case comps, startups &amp; campus squads.
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                    <p className="font-bold text-emerald-900">🛍️ UniThrift Marketplace — Now 100% Free to List &amp; Chat</p>
+                    <p className="mt-0.5 text-[11px] text-slate-600">
+                      Buy &amp; sell textbooks, calculators, cycles &amp; hostel gear with zero listing fees.
+                    </p>
+                  </div>
+                  <div className="flex justify-center gap-2 pt-2">
+                    <span className="rounded-lg bg-indigo-600 px-4 py-2 text-[11px] font-bold text-white">Explore UniMatch 2027 →</span>
+                    <span className="rounded-lg bg-[#006e2f] px-4 py-2 text-[11px] font-bold text-white">Browse Marketplace</span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
