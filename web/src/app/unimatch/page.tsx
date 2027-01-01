@@ -263,8 +263,9 @@ export default function UniMatchSwipePage() {
       const { data, error } = await supabase
         .from("public_profiles")
         .select("*")
+        .eq("is_verified", true)
         .order("created_at", { ascending: false })
-        .limit(80);
+        .limit(200);
 
       if (!active) return;
 
@@ -277,16 +278,26 @@ export default function UniMatchSwipePage() {
         }
       }
 
-      // Only surface verified, complete profiles (college + photo + at least 1 skill)
-      // so incomplete/unverified ghost profiles never pollute the live swipe deck.
-      const loaded = ((data || []) as PublicProfile[]).filter((p) => {
-        if (p.id === user?.id) return false;
-        if (!p.is_verified) return false;
-        if (!p.college || !p.college.trim()) return false;
-        if (!p.skills || p.skills.length === 0) return false;
-        if (getProfilePhotos(p).length === 0) return false;
-        return true;
-      });
+      // Show real verified students with a profile photo, prioritizing profiles
+      // that have filled College, Skills, LinkedIn & Bio at the top of the deck.
+      const completenessScore = (p: PublicProfile) => {
+        let score = 0;
+        if (p.college && p.college.trim()) score += 4;
+        if (p.skills && p.skills.length > 0) score += 3;
+        if (p.linkedin_url && p.linkedin_url.trim()) score += 2;
+        if (p.bio && p.bio.trim()) score += 1;
+        if (p.headline && p.headline.trim()) score += 1;
+        return score;
+      };
+
+      const loaded = ((data || []) as PublicProfile[])
+        .filter((p) => {
+          if (p.id === user?.id) return false;
+          if (!p.is_verified) return false;
+          if (getProfilePhotos(p).length === 0) return false;
+          return true;
+        })
+        .sort((a, b) => completenessScore(b) - completenessScore(a));
 
       const alreadySwiped = new Set<string>();
       if (user) {
@@ -511,41 +522,34 @@ export default function UniMatchSwipePage() {
             You&apos;re all caught up on campus!
           </h2>
           <p className="mt-1.5 text-sm text-slate-500">
-            No more {streamFilter === "All" ? "" : `${streamFilter} `}student profiles in your deck right now.
-            Complete your profile, check Open Squads, or try the sample Delhi campus deck (GGSIPU · DU · DTU · NSUT).
+            No more {streamFilter === "All" ? "" : `${streamFilter} `}verified student profiles in your deck right now.
+            Check Open Squads or update your profile so teammates can find you first.
           </p>
 
           <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2.5">
-            {!demoMode && (
+            {streamFilter !== "All" && (
               <button
                 type="button"
-                onClick={() => {
-                  setDemoMode(true);
-                  setSwipedIds(new Set());
-                  setStreamFilter("All");
-                }}
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
-              >
-                <Sparkles className="h-4 w-4" />
-                Preview Delhi Campus Deck
-              </button>
-            )}
-            {demoMode && (
-              <button
-                type="button"
-                onClick={() => setSwipedIds(new Set())}
+                onClick={() => setStreamFilter("All")}
                 className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
               >
                 <RotateCcw className="h-4 w-4" />
-                Replay Demo Cards
+                Show All Streams
               </button>
             )}
             <Link
               href="/unimatch/squads"
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
             >
               <Users className="h-4 w-4" />
               Browse Open Squads
+            </Link>
+            <Link
+              href="/profile"
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Sparkles className="h-4 w-4" />
+              Update My Profile
             </Link>
           </div>
         </div>
