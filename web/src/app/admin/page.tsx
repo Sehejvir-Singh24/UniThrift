@@ -69,14 +69,14 @@ export default function AdminPage() {
 
   // Email Broadcast state (Happy New Year 2027 + Profile Completion Warning)
   const [broadcastTemplate, setBroadcastTemplate] = useState<"happy_new_year_2027" | "profile_completion_warning">("profile_completion_warning");
-  const [broadcastSegment, setBroadcastSegment] = useState<"all" | "incomplete_or_unverified" | "unverified_only">("incomplete_or_unverified");
-  const [campaignKey, setCampaignKey] = useState("profile-completion-jan-2027");
+  const [broadcastSegment, setBroadcastSegment] = useState<"core_missing" | "incomplete_or_unverified" | "unverified_only" | "all">("core_missing");
+  const [campaignKey, setCampaignKey] = useState("profile-core-warning-jan-2027");
   const [broadcastSubject, setBroadcastSubject] = useState("⚠️ Action Required: Complete your UniMatch profile to keep it active");
   const [broadcastNote, setBroadcastNote] = useState(
     "We just launched the revamped UniMatch 2027 for verified Delhi college students (GGSIPU, DU, DTU, NSUT & NCR). Complete your missing details within 7 days to stay visible on UniMatch—inactive incomplete profiles will be hidden or removed."
   );
   const [alsoNotify, setAlsoNotify] = useState(true);
-  const [batchSize, setBatchSize] = useState(90);
+  const [batchSize, setBatchSize] = useState(130);
   const [broadcastStats, setBroadcastStats] = useState<{
     totalRecipients: number;
     alreadySent: number;
@@ -305,8 +305,8 @@ export default function AdminPage() {
         "Wishing you a breakout 2027 filled with new friendships, hackathon & case-comp wins, bold side projects, and unforgettable campus memories across Delhi!"
       );
     } else {
-      setBroadcastSegment("incomplete_or_unverified");
-      setCampaignKey("profile-completion-jan-2027");
+      setBroadcastSegment("core_missing");
+      setCampaignKey("profile-core-warning-jan-2027");
       setBroadcastSubject("⚠️ Action Required: Complete your UniMatch profile to keep it active");
       setBroadcastNote(
         "We just launched the revamped UniMatch 2027 for verified Delhi college students (GGSIPU, DU, DTU, NSUT & NCR). Complete your missing details within 7 days to stay visible on UniMatch—inactive incomplete profiles will be hidden or removed."
@@ -945,8 +945,9 @@ export default function AdminPage() {
                     onChange={(e) => setBroadcastSegment(e.target.value as typeof broadcastSegment)}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
                   >
-                    <option value="incomplete_or_unverified">Incomplete / Unverified Profiles</option>
-                    <option value="unverified_only">Unverified Only (No ID/Email)</option>
+                    <option value="core_missing">Missing College, Photo, or ID Verification (1 combined email)</option>
+                    <option value="unverified_only">Unverified ID Only</option>
+                    <option value="incomplete_or_unverified">All 5 Fields (ID, College, Photo, Skills, LinkedIn)</option>
                     <option value="all">All Registered Users</option>
                   </select>
                 </div>
@@ -1072,12 +1073,21 @@ export default function AdminPage() {
                   <p className="leading-relaxed whitespace-pre-line">{broadcastNote}</p>
                   <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 space-y-1.5">
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-red-700">
-                      Missing on your profile (auto-personalized per user):
+                      Missing on your profile (combined into 1 email per student):
                     </p>
                     <p className="font-semibold text-red-900">❌ Student ID or College Email Verification</p>
-                    <p className="font-semibold text-red-900">❌ College Name (GGSIPU / DU / Delhi-NCR)</p>
-                    <p className="font-semibold text-red-900">❌ Top 5 Skills</p>
-                    <p className="font-semibold text-red-900">❌ LinkedIn Profile Link</p>
+                    {broadcastSegment !== "unverified_only" && (
+                      <>
+                        <p className="font-semibold text-red-900">❌ College Name (GGSIPU / DU / Delhi-NCR)</p>
+                        <p className="font-semibold text-red-900">❌ Profile Photo for UniMatch Card</p>
+                      </>
+                    )}
+                    {broadcastSegment === "incomplete_or_unverified" && (
+                      <>
+                        <p className="font-semibold text-red-900">❌ Top 5 Skills</p>
+                        <p className="font-semibold text-red-900">❌ LinkedIn Profile Link</p>
+                      </>
+                    )}
                   </div>
                   <div className="text-center pt-2">
                     <span className="inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white">
