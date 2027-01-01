@@ -176,10 +176,19 @@ const DEMO_CAMPUS_PROFILES: PublicProfile[] = [
   },
 ];
 
+function isRealPhotoUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const cleaned = url.trim();
+  if (!cleaned) return false;
+  const lower = cleaned.toLowerCase();
+  if (lower.includes("dicebear.com") || lower.includes("ui-avatars.com")) return false;
+  return true;
+}
+
 function getProfilePhotos(p: PublicProfile): string[] {
-  const fromPhotos = parseStringArray(p.profile_photos);
+  const fromPhotos = parseStringArray(p.profile_photos).filter(isRealPhotoUrl);
   if (fromPhotos.length > 0) return fromPhotos;
-  if (p.avatar_url) return [p.avatar_url];
+  if (isRealPhotoUrl(p.avatar_url)) return [p.avatar_url!.trim()];
   return [];
 }
 
@@ -692,12 +701,34 @@ export default function UniMatchSwipePage() {
                       {currentProfile.headline}
                     </p>
                   )}
-                  {currentProfile.bio && (
+                  {currentProfile.bio ? (
                     <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
                       {currentProfile.bio}
                     </p>
-                  )}
+                  ) : !currentProfile.headline ? (
+                    <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
+                      Verified campus student{currentProfile.college ? ` at ${currentProfile.college}` : " in Delhi-NCR"}
+                      {currentProfile.major ? ` studying ${currentProfile.major}` : ""}
+                      {currentProfile.year_of_study ? ` (${currentProfile.year_of_study})` : ""}. Connect to team up for projects, fests, or campus collaborations!
+                    </p>
+                  ) : null}
                 </div>
+
+                {/* Compact Campus Details card when older v1 profile has minimal v2 fields */}
+                {skillsList.length === 0 && interestsList.length === 0 && openToList.length === 0 && (
+                  <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-slate-100 bg-slate-50 p-3.5 text-xs">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Campus</span>
+                      <p className="mt-0.5 font-semibold text-slate-800">{currentProfile.college || "Delhi-NCR College"}</p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Course / Year</span>
+                      <p className="mt-0.5 font-semibold text-slate-800">
+                        {[currentProfile.major, currentProfile.year_of_study].filter(Boolean).join(" · ") || "Verified Student"}
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 {/* Looking For */}
                 {openToList.length > 0 && (
