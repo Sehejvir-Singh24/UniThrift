@@ -21,10 +21,26 @@ import {
   Linkedin,
   Send,
   Sparkles,
+  Bug,
 } from "lucide-react";
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import type { PrivateProfile, Product, Squad, SponsoredOpportunity } from "@/lib/types";
+
+type AdminBugReport = {
+  id: string;
+  reporter_id: string | null;
+  type: "bug" | "ui_bug" | "feature_request" | "help" | string;
+  page_url: string | null;
+  title: string;
+  description: string | null;
+  status: "open" | "in_progress" | "resolved" | string;
+  created_at: string;
+  resolved_at: string | null;
+  reporter_name?: string | null;
+  reporter_email?: string | null;
+  reporter_college?: string | null;
+};
 
 type AdminPendingProfile = PrivateProfile & {
   unimatch_verification_status?: string | null;
@@ -64,7 +80,7 @@ function normalizeExternalUrl(url: string): string {
 
 export default function AdminPage() {
   const { user, profile, loading: authLoading } = useAuth();
-  const [tab, setTab] = useState<"verifications" | "products" | "squads" | "sponsors" | "broadcast">("verifications");
+  const [tab, setTab] = useState<"verifications" | "bugs" | "products" | "squads" | "sponsors" | "broadcast">("verifications");
   const [loading, setLoading] = useState(true);
 
   // Email Broadcast state (Happy New Year 2027 + Profile Completion Warning)
@@ -102,6 +118,9 @@ export default function AdminPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [squads, setSquads] = useState<Squad[]>([]);
   const [sponsors, setSponsors] = useState<SponsoredOpportunity[]>([]);
+  const [bugReports, setBugReports] = useState<AdminBugReport[]>([]);
+  const [bugFilter, setBugFilter] = useState<"all" | "open" | "in_progress" | "resolved">("all");
+  const [updatingBugId, setUpdatingBugId] = useState<string | null>(null);
 
   // New sponsor form
   const [sponsorName, setSponsorName] = useState("");
@@ -117,7 +136,7 @@ export default function AdminPage() {
   const loadAll = useCallback(async () => {
     if (!isAdmin) return;
     setLoading(true);
-    const [usersRes, verifiedRes, unverifiedRes, prodRes, squadRes, spRes] = await Promise.all([
+    const [usersRes, verifiedRes, unverifiedRes, prodRes, squadRes, spRes, bugsRes] = await Promise.all([
       supabase
         .from("profiles")
         .select("*")
@@ -135,6 +154,10 @@ export default function AdminPage() {
       supabase.from("squads").select("*").order("created_at", { ascending: false }).limit(80),
       supabase
         .from("sponsored_opportunities")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("bug_reports")
         .select("*")
         .order("created_at", { ascending: false }),
     ]);
@@ -171,12 +194,37 @@ export default function AdminPage() {
       })
     );
 
+    const rawBugs = (bugsRes.data || []) as AdminBugReport[];
+    const reporterIds = Array.from(
+      new Set(rawBugs.map((b) => b.reporter_id).filter((id): id is string => Boolean(id)))
+    );
+    const reporterMap = new Map<string, { full_name: string | null; email: string | null; college: string | null }>();
+    if (reporterIds.length > 0) {
+      const { data: repProfiles } = await supabase
+        .from("profiles")
+        .select("id, full_name, email, college")
+        .in("id", reporterIds);
+      for (const rp of (repProfiles || []) as { id: string; full_name: string | null; email: string | null; college: string | null }[]) {
+        reporterMap.set(rp.id, rp);
+      }
+    }
+    const enrichedBugs: AdminBugReport[] = rawBugs.map((b) => {
+      const rep = b.reporter_id ? reporterMap.get(b.reporter_id) : undefined;
+      return {
+        ...b,
+        reporter_name: rep?.full_name ?? null,
+        reporter_email: rep?.email ?? null,
+        reporter_college: rep?.college ?? null,
+      };
+    });
+
     setPendingUsers(withSigned);
     setVerifiedCount(verifiedRes.count ?? 0);
     setUnverifiedCount(unverifiedRes.count ?? 0);
     setProducts((prodRes.data || []) as Product[]);
     setSquads((squadRes.data || []) as Squad[]);
     setSponsors((spRes.data || []) as SponsoredOpportunity[]);
+    setBugReports(enrichedBugs);
     setLoading(false);
   }, [isAdmin]);
 
@@ -292,6 +340,29 @@ export default function AdminPage() {
     const { error } = await supabase.from("sponsored_opportunities").delete().eq("id", id);
     if (error) alert(error.message);
     else await loadAll();
+  }
+
+  async function updateBugStatus(bugId: string, nextStatus: "open" | "in_progress" | "resolved") {
+    setUpdatingBugId(bugId);
+    const { error } = await supabase
+      .from("bug_reports")
+      .update({
+        status: nextStatus,
+        resolved_at: nextStatus === "resolved" ? new Date().toISOString() : null,
+      })
+      .eq("id", bugId);
+    setUpdatingBugId(null);
+    if (error) {
+      alert(error.message);
+    } else {
+      setBugReports((prev) =>
+        prev.map((b) =>
+          b.id === bugId
+            ? { ...b, status: nextStatus, resolved_at: nextStatus === "resolved" ? new Date().toISOString() : null }
+            : b
+        )
+      );
+    }
   }
 
   function selectBroadcastTemplate(nextTemplate: "happy_new_year_2027" | "profile_completion_warning") {
@@ -516,6 +587,10 @@ export default function AdminPage() {
       <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1">
         {[
           { id: "verifications", label: `ID Verifications (${pendingUsers.length})` },
+          {
+            id: "bugs",
+            label: `🐛 Bug Reports (${bugReports.filter((b) => b.status !== "resolved").length} open / ${bugReports.length})`,
+          },
           { id: "broadcast", label: "✨ Email Broadcast" },
           { id: "sponsors", label: `B2B Sponsors & Gigs (${sponsors.length})` },
           { id: "squads", label: `UniMatch Squads (${squads.length})` },
@@ -682,6 +757,158 @@ export default function AdminPage() {
                   </div>
                 </div>
               ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === "bugs" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: "all", label: `All (${bugReports.length})` },
+                { id: "open", label: `Open (${bugReports.filter((b) => b.status === "open").length})` },
+                { id: "in_progress", label: `In Progress (${bugReports.filter((b) => b.status === "in_progress").length})` },
+                { id: "resolved", label: `Resolved (${bugReports.filter((b) => b.status === "resolved").length})` },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setBugFilter(f.id as typeof bugFilter)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                    bugFilter === f.id
+                      ? "bg-slate-900 text-white"
+                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={loadAll}
+              className="text-xs font-semibold text-indigo-600 hover:underline"
+            >
+              Refresh Reports
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            {bugReports.filter((b) => bugFilter === "all" || b.status === bugFilter).length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+                No bug reports in this filter.
+              </div>
+            ) : (
+              bugReports
+                .filter((b) => bugFilter === "all" || b.status === bugFilter)
+                .map((b) => {
+                  const statusBadge =
+                    b.status === "resolved"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : b.status === "in_progress"
+                        ? "bg-indigo-100 text-indigo-800"
+                        : "bg-red-100 text-red-800";
+                  const typeLabel =
+                    b.type === "ui_bug"
+                      ? "🎨 UI Bug"
+                      : b.type === "feature_request"
+                        ? "✨ Feature Request"
+                        : b.type === "help"
+                          ? "❓ Help"
+                          : "🐛 Bug";
+
+                  return (
+                    <div
+                      key={b.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                              {typeLabel}
+                            </span>
+                            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${statusBadge}`}>
+                              {b.status.replace("_", " ")}
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              {new Date(b.created_at).toLocaleString("en-IN", {
+                                dateStyle: "medium",
+                                timeStyle: "short",
+                              })}
+                            </span>
+                          </div>
+                          <h3 className="text-base font-bold text-slate-900">{b.title}</h3>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {b.status !== "open" && (
+                            <button
+                              type="button"
+                              disabled={updatingBugId === b.id}
+                              onClick={() => updateBugStatus(b.id, "open")}
+                              className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                            >
+                              Reopen
+                            </button>
+                          )}
+                          {b.status !== "in_progress" && (
+                            <button
+                              type="button"
+                              disabled={updatingBugId === b.id}
+                              onClick={() => updateBugStatus(b.id, "in_progress")}
+                              className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                            >
+                              In Progress
+                            </button>
+                          )}
+                          {b.status !== "resolved" && (
+                            <button
+                              type="button"
+                              disabled={updatingBugId === b.id}
+                              onClick={() => updateBugStatus(b.id, "resolved")}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Mark Resolved
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {b.description && (
+                        <p className="whitespace-pre-line rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm text-slate-700">
+                          {b.description}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1">
+                          <Bug className="h-3.5 w-3.5 text-slate-400" />
+                          Reporter:{" "}
+                          <strong className="text-slate-800">
+                            {b.reporter_name || b.reporter_email || "Anonymous"}
+                          </strong>
+                          {b.reporter_email && b.reporter_name ? ` (${b.reporter_email})` : ""}
+                          {b.reporter_college ? ` · ${b.reporter_college}` : ""}
+                        </span>
+                        {b.page_url && (
+                          <a
+                            href={normalizeExternalUrl(b.page_url)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline break-all"
+                          >
+                            {b.page_url}
+                            <ExternalLink className="h-3 w-3 shrink-0" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
             )}
           </div>
         </div>

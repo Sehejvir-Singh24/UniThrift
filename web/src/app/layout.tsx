@@ -5,6 +5,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
 import { PushOptInBanner } from "@/components/PushOptInBanner";
 import { VerificationGuard } from "@/components/VerificationGuard";
+import { BugReportButton } from "@/components/BugReportButton";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -37,6 +38,7 @@ export default function RootLayout({
           <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
             <VerificationGuard>{children}</VerificationGuard>
           </main>
+          <BugReportButton />
         </AuthProvider>
       </body>
     </html>
