@@ -249,12 +249,27 @@ export default function UniMatchSwipePage() {
   const [demoMode, setDemoMode] = useState(false);
   const [schemaNotice, setSchemaNotice] = useState<string | null>(null);
 
-  // Active card photo & swipe gesture state
+  // Active card photo & GPU-driven swipe gesture state/refs
   const [photoIdx, setPhotoIdx] = useState(0);
-  const [exitDir, setExitDir] = useState<"left" | "right" | null>(null);
-  const [dragX, setDragX] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const dragStartX = useRef<number | null>(null);
+  const [isSwipingOut, setIsSwipingOut] = useState(false);
+
+  const cardRef = useRef<HTMLElement | null>(null);
+  const likeStampRef = useRef<HTMLDivElement | null>(null);
+  const skipStampRef = useRef<HTMLDivElement | null>(null);
+  const nextCardRef = useRef<HTMLDivElement | null>(null);
+  const isAnimatingExitRef = useRef(false);
+  const dragRef = useRef({
+    active: false,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastTime: 0,
+    dx: 0,
+    dy: 0,
+    vx: 0,
+    axisLock: null as null | "x" | "y",
+  });
 
   // Connection modal
   const [connectedModal, setConnectedModal] = useState<{
@@ -343,29 +358,126 @@ export default function UniMatchSwipePage() {
   }, [demoMode, profiles, swipedIds, streamFilter]);
 
   const currentProfile = activeDeck[0] || null;
+  const nextProfile = activeDeck[1] || null;
   const photos = useMemo(() => (currentProfile ? getProfilePhotos(currentProfile) : []), [currentProfile]);
 
   useEffect(() => {
     setPhotoIdx(0);
   }, [currentProfile?.id]);
 
+  // Preload next card's primary photo so swiping feels instantaneous on mobile
+  useEffect(() => {
+    if (!nextProfile) return;
+    const nextUrl = getProfilePhotos(nextProfile)[0];
+    if (!nextUrl) return;
+    const img = new window.Image();
+    img.src = nextUrl;
+  }, [nextProfile?.id]);
+
+  // Non-passive touchmove guard: prevent vertical scroll ONLY when locked into a horizontal swipe
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    function onTouchMove(e: TouchEvent) {
+      if (dragRef.current.axisLock === "x") {
+        e.preventDefault();
+      }
+    }
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      el.removeEventListener("touchmove", onTouchMove);
+    };
+  }, [currentProfile?.id]);
+
+  const applyDragVisuals = useCallback((dx: number, dy: number) => {
+    const card = cardRef.current;
+    if (card) {
+      const rot = Math.max(-18, Math.min(18, dx * 0.045));
+      card.style.transform = `translate3d(${dx}px, ${dy * 0.12}px, 0) rotate(${rot}deg)`;
+    }
+    if (likeStampRef.current) {
+      likeStampRef.current.style.opacity = String(Math.min(1, Math.max(0, (dx - 24) / 76)));
+    }
+    if (skipStampRef.current) {
+      skipStampRef.current.style.opacity = String(Math.min(1, Math.max(0, (-dx - 24) / 76)));
+    }
+    if (nextCardRef.current) {
+      const progress = Math.min(1, Math.abs(dx) / 140);
+      const y = 8 * (1 - progress);
+      const scale = 0.97 + 0.03 * progress;
+      nextCardRef.current.style.transform = `translate3d(0, ${y}px, 0) scale(${scale})`;
+    }
+  }, []);
+
+  const springBackCard = useCallback(() => {
+    const card = cardRef.current;
+    if (card) {
+      card.style.transition = "transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1)";
+      card.style.transform = "translate3d(0, 0, 0) rotate(0deg)";
+    }
+    if (likeStampRef.current) {
+      likeStampRef.current.style.transition = "opacity 180ms ease";
+      likeStampRef.current.style.opacity = "0";
+    }
+    if (skipStampRef.current) {
+      skipStampRef.current.style.transition = "opacity 180ms ease";
+      skipStampRef.current.style.opacity = "0";
+    }
+    if (nextCardRef.current) {
+      nextCardRef.current.style.transition = "transform 280ms ease-out";
+      nextCardRef.current.style.transform = "translate3d(0, 8px, 0) scale(0.97)";
+    }
+  }, []);
+
   const handleSwipe = useCallback(
-    async (direction: "left" | "right") => {
-      if (!currentProfile || exitDir) return;
+    async (direction: "left" | "right", startDx = 0, startDy = 0) => {
+      if (!currentProfile || isAnimatingExitRef.current) return;
 
       if (!demoMode && !user) {
+        springBackCard();
         router.push("/auth?next=/unimatch");
         return;
       }
 
       const target = currentProfile;
-      setExitDir(direction);
-      setDragX(0);
+      isAnimatingExitRef.current = true;
+      setIsSwipingOut(true);
+
+      const dirSign = direction === "right" ? 1 : -1;
+      const flyX = (typeof window !== "undefined" ? window.innerWidth : 800) + 180;
+      const card = cardRef.current;
+      if (card) {
+        card.style.animation = "none";
+        // Ensure browser starts exit from current drag position if triggered via button
+        if (startDx === 0 && startDy === 0) {
+          void card.offsetWidth;
+        }
+        card.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out";
+        card.style.transform = `translate3d(${dirSign * flyX}px, ${startDy * 0.2 + 24}px, 0) rotate(${dirSign * 18}deg)`;
+        card.style.opacity = "0";
+      }
+      if (direction === "right" && likeStampRef.current) {
+        likeStampRef.current.style.transition = "opacity 120ms ease";
+        likeStampRef.current.style.opacity = "1";
+      }
+      if (direction === "left" && skipStampRef.current) {
+        skipStampRef.current.style.transition = "opacity 120ms ease";
+        skipStampRef.current.style.opacity = "1";
+      }
+      if (nextCardRef.current) {
+        nextCardRef.current.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)";
+        nextCardRef.current.style.transform = "translate3d(0, 0, 0) scale(1)";
+      }
 
       setTimeout(() => {
         setSwipedIds((prev) => new Set(prev).add(target.id));
-        setExitDir(null);
-      }, 260);
+        isAnimatingExitRef.current = false;
+        setIsSwipingOut(false);
+        if (nextCardRef.current) {
+          nextCardRef.current.style.transition = "none";
+          nextCardRef.current.style.transform = "translate3d(0, 8px, 0) scale(0.97)";
+        }
+      }, 270);
 
       if (demoMode) {
         if (direction === "right") {
@@ -428,7 +540,7 @@ export default function UniMatchSwipePage() {
         }
       }
     },
-    [currentProfile, exitDir, demoMode, user, router, myProfile]
+    [currentProfile, demoMode, user, router, myProfile, springBackCard]
   );
 
   // Keyboard shortcuts (Left = Skip, Right = Team Up)
@@ -442,31 +554,95 @@ export default function UniMatchSwipePage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [handleSwipe, connectedModal]);
 
-  // Pointer drag handlers
-  function onPointerDown(e: React.PointerEvent) {
+  // Pointer drag handlers with horizontal-vs-vertical intent lock & flick velocity
+  function onPointerDown(e: React.PointerEvent<HTMLElement>) {
+    if (isAnimatingExitRef.current) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button, a")) return;
-    dragStartX.current = e.clientX;
-    setIsDragging(true);
-  }
-  function onPointerMove(e: React.PointerEvent) {
-    if (!isDragging || dragStartX.current === null) return;
-    setDragX(e.clientX - dragStartX.current);
-  }
-  function onPointerUp() {
-    if (!isDragging) return;
-    setIsDragging(false);
-    dragStartX.current = null;
-    if (dragX > 90) handleSwipe("right");
-    else if (dragX < -90) handleSwipe("left");
-    else setDragX(0);
+    dragRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastTime: performance.now(),
+      dx: 0,
+      dy: 0,
+      vx: 0,
+      axisLock: null,
+    };
   }
 
-  const cardTransform =
-    exitDir === "left"
-      ? "translateX(-120%) rotate(-12deg)"
-      : exitDir === "right"
-      ? "translateX(120%) rotate(12deg)"
-      : `translateX(${dragX}px) rotate(${dragX * 0.04}deg)`;
+  function onPointerMove(e: React.PointerEvent<HTMLElement>) {
+    const drag = dragRef.current;
+    if (!drag.active || drag.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+
+    if (drag.axisLock === null) {
+      if (Math.hypot(dx, dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+        drag.axisLock = "y";
+        drag.active = false;
+        return;
+      }
+      drag.axisLock = "x";
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported or already released
+      }
+      if (cardRef.current) {
+        cardRef.current.style.transition = "none";
+        cardRef.current.style.animation = "none";
+      }
+      if (nextCardRef.current) nextCardRef.current.style.transition = "none";
+      if (likeStampRef.current) likeStampRef.current.style.transition = "none";
+      if (skipStampRef.current) skipStampRef.current.style.transition = "none";
+    }
+
+    if (drag.axisLock !== "x") return;
+
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastTime);
+    const instantVx = (e.clientX - drag.lastX) / dt;
+    drag.vx = 0.65 * instantVx + 0.35 * drag.vx;
+    drag.dx = dx;
+    drag.dy = dy;
+    drag.lastX = e.clientX;
+    drag.lastTime = now;
+
+    applyDragVisuals(dx, dy);
+  }
+
+  function finishDrag(e: React.PointerEvent<HTMLElement>, isCancel: boolean) {
+    const drag = dragRef.current;
+    if (!drag.active || drag.pointerId !== e.pointerId) return;
+
+    const { dx, dy, vx, axisLock, pointerId } = drag;
+    drag.active = false;
+    drag.axisLock = null;
+
+    try {
+      e.currentTarget.releasePointerCapture?.(pointerId);
+    } catch {
+      // Ignore if not captured
+    }
+
+    if (axisLock !== "x") return;
+
+    const threshold = typeof window !== "undefined" ? Math.min(95, window.innerWidth * 0.24) : 85;
+    const isFlick = !isCancel && Math.abs(vx) > 0.45 && Math.abs(dx) > 32;
+
+    if (dx > threshold || (isFlick && dx > 0 && vx > 0)) {
+      handleSwipe("right", dx, dy);
+    } else if (dx < -threshold || (isFlick && dx < 0 && vx < 0)) {
+      handleSwipe("left", dx, dy);
+    } else {
+      springBackCard();
+    }
+  }
 
   const skillsList = currentProfile?.skills || [];
   const interestsList = parseStringArray(currentProfile?.interests);
@@ -566,7 +742,14 @@ export default function UniMatchSwipePage() {
         <div className="relative mx-auto w-full select-none">
           {/* Background depth cards (matching previous discover.html stack!) */}
           {activeDeck.length > 1 && (
-            <div className="pointer-events-none absolute inset-x-4 top-3 bottom-0 -z-10 translate-y-2 scale-[0.97] rounded-[28px] bg-indigo-100/80 border border-indigo-200/60" />
+            <div
+              ref={nextCardRef}
+              style={{
+                transform: "translate3d(0, 8px, 0) scale(0.97)",
+                willChange: "transform",
+              }}
+              className="pointer-events-none absolute inset-x-4 top-3 bottom-0 -z-10 rounded-[28px] bg-indigo-100/80 border border-indigo-200/60"
+            />
           )}
           {activeDeck.length > 2 && (
             <div className="pointer-events-none absolute inset-x-8 top-6 bottom-0 -z-20 translate-y-4 scale-[0.94] rounded-[28px] bg-slate-200/60" />
@@ -574,29 +757,33 @@ export default function UniMatchSwipePage() {
 
           {/* Active Swipe Card — Preserves Desktop 2-Col Split + Mobile Vertical Card */}
           <article
+            key={currentProfile.id}
+            ref={cardRef}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
+            onPointerUp={(e) => finishDrag(e, false)}
+            onPointerCancel={(e) => finishDrag(e, true)}
             style={{
-              transform: cardTransform,
-              opacity: exitDir ? 0 : 1,
-              transition: isDragging ? "none" : "transform 0.28s ease, opacity 0.25s ease",
               touchAction: "pan-y",
+              willChange: "transform",
             }}
-            className="relative grid overflow-hidden rounded-[28px] border border-slate-200/90 bg-white shadow-[0_20px_50px_rgba(49,46,129,0.12)] md:min-h-[560px] md:grid-cols-12 cursor-grab active:cursor-grabbing"
+            className="relative grid overflow-hidden rounded-[28px] border border-slate-200/90 bg-white shadow-[0_20px_50px_rgba(49,46,129,0.12)] md:min-h-[560px] md:grid-cols-12 cursor-grab active:cursor-grabbing animate-[unimatch-card-enter_180ms_cubic-bezier(0.22,1,0.36,1)_both]"
           >
-            {/* Swipe Stamp Overlays */}
-            {dragX > 35 && (
-              <div className="pointer-events-none absolute left-5 top-5 z-30 -rotate-12 rounded-xl border-4 border-emerald-500 bg-emerald-500/90 px-4 py-1.5 text-sm font-black tracking-wider text-white shadow-lg">
-                TEAM UP 🤝
-              </div>
-            )}
-            {dragX < -35 && (
-              <div className="pointer-events-none absolute right-5 top-5 z-30 rotate-12 rounded-xl border-4 border-slate-600 bg-slate-800/90 px-4 py-1.5 text-sm font-black tracking-wider text-white shadow-lg">
-                SKIP
-              </div>
-            )}
+            {/* Swipe Stamp Overlays (always mounted, opacity driven directly by DOM refs) */}
+            <div
+              ref={likeStampRef}
+              style={{ opacity: 0 }}
+              className="pointer-events-none absolute left-5 top-5 z-30 -rotate-12 rounded-xl border-4 border-emerald-500 bg-emerald-500/90 px-4 py-1.5 text-sm font-black tracking-wider text-white shadow-lg"
+            >
+              TEAM UP 🤝
+            </div>
+            <div
+              ref={skipStampRef}
+              style={{ opacity: 0 }}
+              className="pointer-events-none absolute right-5 top-5 z-30 rotate-12 rounded-xl border-4 border-slate-600 bg-slate-800/90 px-4 py-1.5 text-sm font-black tracking-wider text-white shadow-lg"
+            >
+              SKIP
+            </div>
 
             {/* LEFT / TOP: Portrait Photo & Campus Identity */}
             <div className="relative aspect-[4/4] md:aspect-auto md:col-span-5 overflow-hidden bg-slate-900">
@@ -828,16 +1015,18 @@ export default function UniMatchSwipePage() {
               <div className="mt-6 flex items-center justify-center gap-4 border-t border-slate-100 pt-5">
                 <button
                   type="button"
+                  disabled={isSwipingOut}
                   onClick={() => handleSwipe("left")}
-                  className="group flex flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-white py-3.5 text-sm font-bold text-slate-600 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50 active:scale-95"
+                  className="group flex flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-white py-3.5 text-sm font-bold text-slate-600 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50 active:scale-95 disabled:opacity-60"
                 >
                   <X className="h-5 w-5 text-slate-500 group-hover:scale-110 transition-transform" />
                   Skip
                 </button>
                 <button
                   type="button"
+                  disabled={isSwipingOut}
                   onClick={() => handleSwipe("right")}
-                  className="group flex flex-[1.4] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3.5 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition-all hover:brightness-110 active:scale-95"
+                  className="group flex flex-[1.4] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3.5 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
                 >
                   <Handshake className="h-5 w-5 group-hover:scale-110 transition-transform" />
                   Connect / Team Up
