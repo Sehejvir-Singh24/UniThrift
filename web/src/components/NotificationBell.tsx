@@ -248,7 +248,7 @@ export function NotificationBell({ tone = "slate" }: NotificationBellProps) {
         <div
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 mt-2 w-80 sm:w-96 origin-top-right overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl ring-1 ring-slate-900/5 z-50"
+          className="fixed inset-x-3 top-[68px] mx-auto w-auto max-w-sm origin-top overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl ring-1 ring-slate-900/5 z-50 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:mx-0 sm:w-96 sm:max-w-none sm:origin-top-right"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
@@ -272,7 +272,7 @@ export function NotificationBell({ tone = "slate" }: NotificationBellProps) {
           </div>
 
           {/* Scrollable List */}
-          <div className="max-h-[360px] overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-[min(360px,65vh)] overflow-y-auto divide-y divide-slate-100">
             {loading ? (
               <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-500">
                 <Loader2 className="h-4 w-4 animate-spin" />

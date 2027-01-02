@@ -39,24 +39,24 @@ export function Navbar() {
     return (
       <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href="/" className="flex items-center gap-2 shrink-0">
             <img
               src="/assets/unithrift-logo.webp"
               alt="UniThrift"
-              className="h-8 w-auto object-contain"
+              className="h-7 sm:h-8 w-auto object-contain"
             />
-            <span className="font-bold text-slate-900 text-lg tracking-tight">
+            <span className="font-bold text-slate-900 text-base sm:text-lg tracking-tight whitespace-nowrap">
               UniThrift
             </span>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {user ? (
               <>
                 {profile?.role === "admin" && (
                   <Link
                     href="/admin"
-                    className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
+                    className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 sm:px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 whitespace-nowrap shrink-0"
                   >
                     <ShieldCheck className="h-3.5 w-3.5" />
                     Admin
@@ -65,7 +65,7 @@ export function Navbar() {
                 <NotificationBell tone="slate" />
                 <Link
                   href="/profile"
-                  className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 pl-1 pr-3 py-1 hover:border-slate-300"
+                  className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 p-1 sm:pl-1 sm:pr-3 hover:border-slate-300 shrink-0"
                 >
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-700 text-[11px] font-bold text-white">
                     {getInitials(profile?.full_name || user.email)}
@@ -76,9 +76,12 @@ export function Navbar() {
                 </Link>
                 <button
                   onClick={handleSignOut}
-                  className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                  title="Sign out"
+                  aria-label="Sign out"
+                  className="inline-flex items-center justify-center rounded-full bg-slate-100 p-2 sm:px-3 sm:py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 whitespace-nowrap shrink-0"
                 >
-                  Sign Out
+                  <LogOut className="h-4 w-4 sm:hidden" />
+                  <span className="hidden sm:inline">Sign Out</span>
                 </button>
               </>
             ) : (
@@ -171,7 +174,7 @@ export function Navbar() {
                   <NotificationBell tone="indigo" />
                   <Link
                     href="/profile"
-                    className="flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/70 pl-1 pr-3 py-1 hover:border-indigo-300"
+                    className="flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/70 p-1 sm:pl-1 sm:pr-3 hover:border-indigo-300 shrink-0"
                   >
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white">
                       {getInitials(profile?.full_name || user.email)}
@@ -313,7 +316,7 @@ export function Navbar() {
                 <NotificationBell tone="emerald" />
                 <Link
                   href="/profile"
-                  className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/70 pl-1 pr-3 py-1 hover:border-emerald-300"
+                  className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/70 p-1 sm:pl-1 sm:pr-3 hover:border-emerald-300 shrink-0"
                 >
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#006e2f] text-[11px] font-bold text-white">
                     {getInitials(profile?.full_name || user.email)}
